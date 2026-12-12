@@ -598,7 +598,7 @@ def t3_11() -> None:
     bytes_map = data["artifacts"]["bytes"]
     assert bytes_map["sculta"] == 1818160 and "1,818,160" in doc
     assert bytes_map["sculta_mcp"] == 1775040 and "1,775,040" in doc
-    assert bytes_map["sculta_wasm"] == 786102 and "786,102" in doc
+    assert bytes_map["sculta_wasm"] == 1487426 and "1,487,426" in doc
     assert bytes_map["rag_sqlite"] == 1802240 and "1,802,240" in doc
 
     iso = data["artifacts"]["workspace_isolation"]

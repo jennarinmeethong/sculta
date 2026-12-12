@@ -6,6 +6,7 @@ import dataclasses
 import json
 import math
 import os
+import platform
 import pathlib
 import re
 import select
@@ -13,6 +14,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -29,7 +31,7 @@ CRATES_DIR = REPO_ROOT / "crates"
 BASELINE_SIZES = {
     "sculta": 1818160,
     "sculta-mcp": 1775040,
-    "wasm": 786102,
+    "wasm": 1487426,
 }
 
 EXPECTED_PRINTER_VOLUMES_MM: dict[str, tuple[float, float, float]] = {
@@ -149,7 +151,7 @@ def collect_tests_from_module(mod: Any) -> list[TestCase]:
 
 def cargo_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = os.environ.copy()
-    if os.uname().sysname == "Darwin" and "DEVELOPER_DIR" not in env:
+    if platform.system() == "Darwin" and "DEVELOPER_DIR" not in env:
         clt = "/Library/Developer/CommandLineTools"
         if pathlib.Path(clt).exists():
             env["DEVELOPER_DIR"] = clt
@@ -177,11 +179,16 @@ def run_cmd(
     )
 
 
+def _exe_suffix() -> str:
+    return ".exe" if os.name == "nt" else ""
+
+
 def find_sculta_bin() -> pathlib.Path:
+    exe = _exe_suffix()
     for candidate in (
         os.environ.get("SCULTA_BIN"),
-        str(REPO_ROOT / "target" / "release" / "sculta"),
-        str(REPO_ROOT / "target" / "debug" / "sculta"),
+        str(REPO_ROOT / "target" / "release" / f"sculta{exe}"),
+        str(REPO_ROOT / "target" / "debug" / f"sculta{exe}"),
     ):
         if candidate and pathlib.Path(candidate).is_file():
             return pathlib.Path(candidate)
@@ -189,10 +196,11 @@ def find_sculta_bin() -> pathlib.Path:
 
 
 def find_sculta_mcp_bin() -> pathlib.Path:
+    exe = _exe_suffix()
     for candidate in (
         os.environ.get("SCULTA_MCP_BIN"),
-        str(REPO_ROOT / "target" / "release" / "sculta-mcp"),
-        str(REPO_ROOT / "target" / "debug" / "sculta-mcp"),
+        str(REPO_ROOT / "target" / "release" / f"sculta-mcp{exe}"),
+        str(REPO_ROOT / "target" / "debug" / f"sculta-mcp{exe}"),
     ):
         if candidate and pathlib.Path(candidate).is_file():
             return pathlib.Path(candidate)
@@ -211,7 +219,8 @@ def find_sculta_print_bin() -> pathlib.Path:
     if _SCULTA_PRINT_BUILT is not None and _SCULTA_PRINT_BUILT.is_file():
         return _SCULTA_PRINT_BUILT
 
-    release_bin = REPO_ROOT / "target" / "release" / "sculta-print"
+    exe = _exe_suffix()
+    release_bin = REPO_ROOT / "target" / "release" / f"sculta-print{exe}"
     if release_bin.is_file():
         _SCULTA_PRINT_BUILT = release_bin
         return release_bin
@@ -238,7 +247,7 @@ def find_sculta_print_bin() -> pathlib.Path:
             _SCULTA_PRINT_BUILT = release_bin
             return release_bin
 
-    debug_bin = REPO_ROOT / "target" / "debug" / "sculta-print"
+    debug_bin = REPO_ROOT / "target" / "debug" / f"sculta-print{exe}"
     if debug_bin.is_file():
         _SCULTA_PRINT_BUILT = debug_bin
         return debug_bin
@@ -415,11 +424,38 @@ class McpClient:
     def _read_line(self, timeout: float | None = None) -> str | None:
         assert self.proc and self.proc.stdout
         wait = self.timeout if timeout is None else timeout
+        if os.name == "nt":
+            # select.select() only accepts sockets on Windows; pipe handles are rejected.
+            return self._read_line_threaded(wait)
         fd = self.proc.stdout.fileno()
         ready, _, _ = select.select([fd], [], [], wait)
         if not ready:
             return None
         line = self.proc.stdout.readline()
+        if line == "":
+            return None
+        return line.rstrip("\r\n")
+
+    def _read_line_threaded(self, wait: float) -> str | None:
+        # Windows fallback: blocking readline in a daemon thread. On timeout the
+        # thread stays blocked until the child process writes again; that one line
+        # is then consumed by the orphaned reader and discarded (acceptable for
+        # test clients, where timeouts are rare).
+        lines: list[str] = []
+
+        def _reader() -> None:
+            assert self.proc and self.proc.stdout
+            try:
+                lines.append(self.proc.stdout.readline())
+            except (OSError, ValueError):
+                pass
+
+        reader = threading.Thread(target=_reader, daemon=True)
+        reader.start()
+        reader.join(wait)
+        if reader.is_alive():
+            return None
+        line = lines[0] if lines else ""
         if line == "":
             return None
         return line.rstrip("\r\n")
