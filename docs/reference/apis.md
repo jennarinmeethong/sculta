@@ -85,6 +85,7 @@ Binary built with `cargo build --profile static-release -p sculta-server` (exclu
 | --- | --- | --- | --- |
 | `--bind`, `-b` | `SCULTA_BIND` | `127.0.0.1:8080` (`Dockerfile` sets `0.0.0.0:8080`) | TCP `host:port` bind address. |
 | `--workers`, `-w` | `SCULTA_WORKERS` | `available_parallelism().clamp(1, 8)` | Clamped to `1..=64`. |
+| — | `SCULTA_AUTH_TOKEN` | unset (open access) | Optional bearer auth: when set, every endpoint except `/health` requires `Authorization: Bearer <token>` (constant-time compare); blank values are ignored. The server warns at startup when bound to a non-loopback address without a token. |
 
 ### Routes
 
@@ -107,6 +108,7 @@ Binary built with `cargo build --profile static-release -p sculta-server` (exclu
 
 | Limit / guard | Value in `crates/sculta-server/src/main.rs` | HTTP status on violation |
 | --- | --- | --- |
+| Bearer auth (opt-in) | `SCULTA_AUTH_TOKEN` set; `/health` exempt | `401 Unauthorized` + `WWW-Authenticate: Bearer` |
 | Host filesystem access | `scene.allow_fs_import = false` (assets via base64 only) | `422 Unprocessable Entity` |
 | Max statements per request | `scene.max_statements = 1_024` | `422 Unprocessable Entity` |
 | Max request body size | `MAX_BODY_BYTES = 16 MiB` (`16 * 1024 * 1024`) | `413 Payload Too Large` |

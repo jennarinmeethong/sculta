@@ -1,6 +1,6 @@
 //! sculta-server: Zero-dependency multi-threaded headless HTTP/1.1 3D microservice.
 //!
-//! Designed as a lightweight (~1.3 MB, <5 MB scratch container) drop-in runtime service
+//! Designed as a lightweight (~3.6 MB static musl binary, non-root scratch container) drop-in runtime service
 //! replacing heavy headless cloud Blender workers for procedural 3D synthesis and runtime
 //! asset processing (import .glb/.obj/.stl -> decimate/transform/boolean -> export).
 //!
@@ -9,6 +9,9 @@
 //!   GET  /spec[?dialect=compact|gbnf=1|topic=] -> Sculta-Pipe/DSL spec, topic spec, or GBNF grammar
 //!   POST /v1/eval                             -> Evaluate Sculta-Pipe with optional base64 `assets` and `unit` (default m)
 //!   POST /v1/process                          -> Direct asset processor (import -> scale/center_z0/decimate -> export; optional `unit`)
+//!
+//! Auth: when `SCULTA_AUTH_TOKEN` is set, every endpoint except `/health` requires an
+//! `Authorization: Bearer <token>` header (constant-time compare). Unset = open access.
 
 use sculta_core::{MeshInvariants, Scene};
 use sculta_lang::{eval_script, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF};
@@ -93,6 +96,7 @@ fn parse_worker_count(raw: Option<&str>, default_workers: usize) -> usize {
 struct Config {
     bind: String,
     workers: usize,
+    auth_token: Option<String>,
 }
 
 fn parse_args() -> Config {
@@ -103,6 +107,11 @@ fn parse_args() -> Config {
         .unwrap_or(4);
     let env_workers = std::env::var("SCULTA_WORKERS").ok();
     let mut workers = parse_worker_count(env_workers.as_deref(), default_workers);
+    // Opt-in bearer auth: unset or blank keeps the server open (backward compatible).
+    let auth_token = std::env::var("SCULTA_AUTH_TOKEN")
+        .ok()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty());
 
     let mut i = 0;
     while i < args.len() {
@@ -119,6 +128,7 @@ fn parse_args() -> Config {
                 println!(
                     "sculta-server {VERSION} — headless pure-Rust 3D HTTP microservice\n\
                      USAGE: sculta-server [--bind 127.0.0.1:8080] [--workers 4]\n\
+                     ENV: SCULTA_BIND, SCULTA_WORKERS, SCULTA_AUTH_TOKEN (optional bearer auth)\n\
                      ENDPOINTS:\n\
                        GET  /health\n\
                        GET  /spec[?dialect=compact|gbnf=1|topic=deform|curves|uv|remesh|scene]\n\
@@ -130,7 +140,42 @@ fn parse_args() -> Config {
             _ => i += 1,
         }
     }
-    Config { bind, workers }
+    Config {
+        bind,
+        workers,
+        auth_token,
+    }
+}
+
+/// True when the bind address targets a loopback interface only.
+fn is_loopback(bind: &str) -> bool {
+    let host = bind.rsplit_once(':').map_or(bind, |(h, _)| h);
+    matches!(
+        host.trim_matches(['[', ']']),
+        "127.0.0.1" | "::1" | "localhost"
+    )
+}
+
+/// Constant-time string comparison so token checks leak no timing side channel.
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for i in 0..a.len() {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
+/// True when the request carries `Authorization: Bearer <token>` matching `expected`.
+fn bearer_authorized(headers: &HashMap<String, String>, expected: &str) -> bool {
+    headers.get("authorization").is_some_and(|value| {
+        value.split_once(' ').is_some_and(|(scheme, token)| {
+            scheme.eq_ignore_ascii_case("bearer") && constant_time_eq(token.trim(), expected)
+        })
+    })
 }
 
 /// Minimal pure-Rust RFC 4648 base64 decoder (zero external crates).
@@ -566,7 +611,7 @@ fn apply_remaining_deadline(reader: &mut BufReader<TcpStream>, deadline: Instant
     }
 }
 
-fn handle_connection(mut stream: TcpStream, workers: usize) {
+fn handle_connection(mut stream: TcpStream, workers: usize, auth_token: Option<&str>) {
     let deadline = Instant::now() + REQUEST_READ_DEADLINE;
     let _ = stream.set_read_timeout(Some(REQUEST_READ_DEADLINE));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
@@ -639,6 +684,20 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
                 json!({ "error": "too many headers" }),
             )
             .write_to(&mut stream);
+            return;
+        }
+    }
+
+    if let Some(expected) = auth_token {
+        if path != "/health" && !bearer_authorized(&headers, expected) {
+            let mut resp = HttpResponse::json(
+                401,
+                "Unauthorized",
+                json!({ "ok": false, "error": "missing or invalid bearer token" }),
+            );
+            resp.headers
+                .push(("WWW-Authenticate".to_string(), "Bearer".to_string()));
+            resp.write_to(&mut stream);
             return;
         }
     }
@@ -806,6 +865,12 @@ fn main() {
         "sculta-server {VERSION} listening on http://{} (workers={})",
         cfg.bind, cfg.workers
     );
+    if cfg.auth_token.is_none() && !is_loopback(&cfg.bind) {
+        eprintln!(
+            "WARN: bound to non-loopback {} without SCULTA_AUTH_TOKEN; every endpoint except /health is unauthenticated",
+            cfg.bind
+        );
+    }
 
     // Bounded worker pool using standard library channels (zero external crates)
     let (tx, rx) = mpsc::sync_channel::<TcpStream>(cfg.workers * 8);
@@ -813,6 +878,7 @@ fn main() {
     let n_workers = cfg.workers;
     for _ in 0..n_workers {
         let r = Arc::clone(&rx);
+        let auth = cfg.auth_token.clone();
         thread::spawn(move || loop {
             let conn = {
                 let guard = match r.lock() {
@@ -824,7 +890,9 @@ fn main() {
                     Err(_) => break,
                 }
             };
-            let _ = catch_unwind(AssertUnwindSafe(|| handle_connection(conn, n_workers)));
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                handle_connection(conn, n_workers, auth.as_deref())
+            }));
         });
     }
     // Drop main's copy of rx so Disconnected fires if all workers ever exit.
@@ -954,7 +1022,7 @@ mod tests {
         let srv = thread::spawn(move || {
             for _ in 0..2 {
                 let (stream, _) = listener.accept().unwrap();
-                handle_connection(stream, 2);
+                handle_connection(stream, 2, None);
             }
         });
 
@@ -987,6 +1055,85 @@ mod tests {
             resp2.starts_with("HTTP/1.1 400 Bad Request\r\n"),
             "got: {resp2}"
         );
+
+        srv.join().unwrap();
+    }
+
+    #[test]
+    fn constant_time_eq_and_bearer_parsing() {
+        assert!(constant_time_eq("s3cret", "s3cret"));
+        assert!(!constant_time_eq("s3cret", "S3CRET"));
+        assert!(!constant_time_eq("s3cret", "s3cretx"));
+
+        let mut headers = HashMap::new();
+        assert!(!bearer_authorized(&headers, "s3cret"));
+        headers.insert("authorization".to_string(), "Bearer s3cret".to_string());
+        assert!(bearer_authorized(&headers, "s3cret"));
+        assert!(!bearer_authorized(&headers, "wrong"));
+        headers.insert("authorization".to_string(), "bearer s3cret".to_string());
+        assert!(
+            bearer_authorized(&headers, "s3cret"),
+            "scheme must be case-insensitive"
+        );
+        headers.insert("authorization".to_string(), "Basic s3cret".to_string());
+        assert!(!bearer_authorized(&headers, "s3cret"));
+    }
+
+    #[test]
+    fn is_loopback_detects_non_loopback_binds() {
+        assert!(is_loopback("127.0.0.1:8080"));
+        assert!(is_loopback("[::1]:8080"));
+        assert!(!is_loopback("0.0.0.0:8080"));
+    }
+
+    #[test]
+    fn handle_connection_enforces_bearer_token_when_configured() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let srv = thread::spawn(move || {
+            for _ in 0..3 {
+                let (stream, _) = listener.accept().unwrap();
+                handle_connection(stream, 2, Some("s3cret"));
+            }
+        });
+
+        // /health stays open for liveness probes.
+        let mut c1 = TcpStream::connect(addr).unwrap();
+        c1.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        c1.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut resp1 = String::new();
+        c1.read_to_string(&mut resp1).unwrap();
+        assert!(resp1.starts_with("HTTP/1.1 200 OK\r\n"), "got: {resp1}");
+
+        // Missing token -> 401 with WWW-Authenticate.
+        let mut c2 = TcpStream::connect(addr).unwrap();
+        c2.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        c2.write_all(b"POST /v1/eval HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")
+            .unwrap();
+        let mut resp2 = String::new();
+        c2.read_to_string(&mut resp2).unwrap();
+        assert!(
+            resp2.starts_with("HTTP/1.1 401 Unauthorized\r\n"),
+            "got: {resp2}"
+        );
+        assert!(resp2.contains("WWW-Authenticate: Bearer"), "got: {resp2}");
+
+        // Correct bearer token -> 200.
+        let mut c3 = TcpStream::connect(addr).unwrap();
+        c3.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let body = r#"{"code":"p = box(1,1,1)"}"#;
+        write!(
+            c3,
+            "POST /v1/eval HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer s3cret\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+        let mut resp3 = String::new();
+        c3.read_to_string(&mut resp3).unwrap();
+        assert!(resp3.starts_with("HTTP/1.1 200 OK\r\n"), "got: {resp3}");
 
         srv.join().unwrap();
     }

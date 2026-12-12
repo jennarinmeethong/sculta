@@ -13,11 +13,22 @@ cargo build --profile static-release -p sculta-server
 ./target/static-release/sculta-server --bind 127.0.0.1:8080 --workers 4
 ```
 
-You can also configure bind address and worker count through environment variables:
+You can also configure bind address, worker count, and optional bearer auth through environment variables:
 
 ```bash
 SCULTA_BIND=0.0.0.0:8080 SCULTA_WORKERS=4 ./target/static-release/sculta-server
 ```
+
+When `SCULTA_AUTH_TOKEN` is set, every endpoint except `/health` requires an
+`Authorization: Bearer <token>` header (constant-time compare) and unauthenticated
+requests get `401 Unauthorized`:
+
+```bash
+SCULTA_BIND=0.0.0.0:8080 SCULTA_AUTH_TOKEN="$(openssl rand -hex 32)" ./target/static-release/sculta-server
+curl -sS http://127.0.0.1:8080/v1/eval -H "Authorization: Bearer $SCULTA_AUTH_TOKEN" ...
+```
+
+The server prints a startup warning when bound to a non-loopback address without a token; set one (or keep the bind on loopback behind a reverse proxy) before exposing it publicly.
 
 Verify the server is live:
 
@@ -33,12 +44,16 @@ Expected response:
 
 ## Option B: Deploy the `FROM scratch` Docker image (AWS, Cloudflare, Cloud Run, Fly.io)
 
-The repository [`Dockerfile`](../../Dockerfile) builds static `musl` binaries (`sculta-server` and `sculta` using `--profile static-release`) and copies them into `FROM scratch` (`< 5 MB` final image) with `SCULTA_BIND=0.0.0.0:8080` and port `8080` exposed:
+The repository [`Dockerfile`](../../Dockerfile) builds static `musl` binaries (`sculta-server` and `sculta` using `--profile static-release`, pinned to the workspace MSRV toolchain `rust:1.82-alpine`) and copies them into `FROM scratch` (final image ~7.4 MB of static binaries — ~3.6 MB server + ~3.8 MB CLI — running as non-root UID `65534`) with `SCULTA_BIND=0.0.0.0:8080` and port `8080` exposed:
 
 ```bash
 docker build -t sculta-server:0.4.6 .
-docker run --rm -p 8080:8080 -e SCULTA_WORKERS=4 sculta-server:0.4.6
+docker run --rm -p 127.0.0.1:8080:8080 -e SCULTA_WORKERS=4 sculta-server:0.4.6
+# Or expose on all interfaces with bearer auth enabled:
+docker run --rm -p 8080:8080 -e SCULTA_AUTH_TOKEN="$(openssl rand -hex 32)" sculta-server:0.4.6
 ```
+
+The container binds `0.0.0.0` because container networking requires it; publish only on loopback (`-p 127.0.0.1:...`) or set `SCULTA_AUTH_TOKEN` so every endpoint except `/health` demands an `Authorization: Bearer <token>` header. Without a token the server logs a startup warning about unauthenticated access.
 
 Because the container requires zero GPU and ~15 MB RAM, it deploys directly to **AWS ECS/Fargate/App Runner**, **Cloudflare Containers**, **Google Cloud Run**, **Azure Container Apps**, **Fly.io**, **Railway**, and **Render**.
 
