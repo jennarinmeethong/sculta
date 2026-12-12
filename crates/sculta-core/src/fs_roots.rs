@@ -174,24 +174,31 @@ mod tests {
 
     #[test]
     fn mcp_root_args_reject_unknown_flags() {
+        // Use real platform directories (temp dir + cwd) instead of hardcoded
+        // Unix paths so this passes on Windows too. The parse logic under test
+        // only requires the roots to exist as folders; distinctness is incidental.
+        let tmp = std::env::temp_dir();
+        let tmp_str = tmp.to_str().expect("temp dir path is valid UTF-8");
+        let cwd = std::env::current_dir().expect("cwd is available");
+        let cwd_str = cwd.to_str().expect("cwd path is valid UTF-8");
         assert!(parse_mcp_root_args::<&str>(&[], None).unwrap().is_empty());
         assert_eq!(
-            parse_mcp_root_args(&["--root", "/tmp"], None)
+            parse_mcp_root_args(&["--root", tmp_str], None)
                 .unwrap()
                 .len(),
             1
         );
-        assert_eq!(
-            parse_mcp_root_args(&["--root=/tmp", "--root", "/"], None)
-                .unwrap()
-                .len(),
-            2
-        );
-        assert!(parse_mcp_root_args(&["--roots", "/tmp"], None).is_err());
+        let two_roots: Vec<String> = vec![
+            format!("--root={cwd_str}"),
+            "--root".to_string(),
+            tmp_str.to_string(),
+        ];
+        assert_eq!(parse_mcp_root_args(&two_roots, None).unwrap().len(), 2);
+        assert!(parse_mcp_root_args(&["--roots", tmp_str], None).is_err());
         assert!(parse_mcp_root_args(&["--root"], None).is_err());
         assert!(parse_mcp_root_args(&["--root="], None).is_err());
         assert_eq!(
-            parse_mcp_root_args::<&str>(&[], Some("/tmp".into()))
+            parse_mcp_root_args::<&str>(&[], Some(tmp_str.to_string()))
                 .unwrap()
                 .len(),
             1

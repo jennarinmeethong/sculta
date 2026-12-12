@@ -14,6 +14,11 @@ npm run build:wasm && npm test   # WASM bundle + npm smoke tests
 
 Optional crates (excluded from `default-members`): `cargo build --release -p sculta-server`.
 
+Windows local-run notes:
+
+- The seeded chain fuzz test (`test_seeded_extreme_argument_chains_end_valid_or_in_a_clean_error`) can exceed its 20 s hang budget in a **debug** build and abort the harness with `STATUS_STACK_BUFFER_OVERRUN` — this is a debug-mode artifact, not a kernel bug. On Windows run `cargo test --release` (the same profile CI uses); the same seed completes in ~5 s there.
+- The npm smoke stage that exercises MCP `--root` symlink confinement (`tests/npm_smoke.mjs`, "PASS 6/6") needs Windows Developer Mode or an elevated shell; without it, `fs.symlinkSync` fails with `EPERM`.
+
 ## Repo Layout
 
 - `crates/sculta-core` — mesh kernel, booleans, ops, UVs, spatial queries, preview renderer, import/export

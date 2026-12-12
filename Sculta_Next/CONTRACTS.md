@@ -1,0 +1,6 @@
+# Proposed API contracts — not existing Sculta API
+Audit existing MCP eval, inspect, tx, export before extending. Prefer additive fields or versioned tools. Candidate operations: capabilities(), plan_validate(spec), inspect_measure(entity, query), validate(scene, spec, gates), repair(scene, findings, budget), export(scene, format, units), assembly_check(scene, motion), print_check(scene, profile), simulate(scene, conditions). Names are illustrative, not callable until implemented.
+
+Request envelope: schema_version, request_id, scene_revision, operation, arguments, budget. Response: status, revision, result, diagnostics[], artifacts[], metrics, provenance. Diagnostic: code, severity, gate, entity_ids, expected, observed, unit, suggested_action, evidence. Error codes: INVALID_INPUT, UNSUPPORTED, AMBIGUOUS_REFERENCE, CONSTRAINT_CONFLICT, VALIDATION_FAILED, RESOURCE_LIMIT, STALE_REVISION, BACKEND_UNAVAILABLE. Never return success on partial failure. Transactions atomic; optimistic revision checks; idempotency for retries where feasible.
+
+Profiles: printer ID, manufacturer/model, build volume, nozzle, process, source/version; material ID, process, temperatures and measured shrinkage/anisotropy where available. Null means unknown, not zero. User calibration overrides generic defaults with provenance. No invented SPARK i7 Colors specifications.

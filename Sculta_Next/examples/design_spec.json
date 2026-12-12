@@ -1,0 +1,36 @@
+{
+  "schema_version": "0.1-proposal",
+  "units": "mm",
+  "project": "rack-fixture",
+  "parameters": {
+    "width": {
+      "value": 160,
+      "source": "illustrative fixture"
+    },
+    "length": {
+      "value": 260,
+      "source": "illustrative fixture"
+    },
+    "height": {
+      "value": null,
+      "source": "unknown"
+    },
+    "clearance": {
+      "value": null,
+      "source": "calibration required"
+    }
+  },
+  "components": {
+    "sections": 4,
+    "target_unique_parts": 2,
+    "platform_pillar_integrated": true
+  },
+  "hard_constraints": [
+    "watertight",
+    "no unintended collision",
+    "assembly path clear"
+  ],
+  "printer_profile": null,
+  "material_profile": null,
+  "release_status": "blocked_pending_required_inputs"
+}

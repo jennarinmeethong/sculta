@@ -53,6 +53,17 @@ jobs:
       - name: Check tracked files for hardcoded local paths
         run: python3 scripts/check_local_paths.py
 
+  dependency-audit:
+    name: Dependency security audit (RUSTSEC)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Audit Cargo.lock against RUSTSEC advisories
+        run: cargo audit
+
   occt-step-verify:
     name: OpenCASCADE STEP B-Rep verification
     runs-on: ubuntu-latest
