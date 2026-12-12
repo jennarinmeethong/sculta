@@ -34,7 +34,7 @@ Every claim in this document is explicitly attributed to one of three evidence t
 |---|---|---:|---|
 | Core CLI binary | `target/release/sculta` | `1,818,160 B` (`1.734 MB`) | **0 extra bytes** from `sculta-print` or `research/` |
 | Core MCP binary | `target/release/sculta-mcp` | `1,775,040 B` (`1.693 MB`) | **4 tools**, `788` `o200k_base` tokens (`< 800` cap) |
-| Core WASM bundle | `wasm/sculta.wasm` | `786,102 B` (`767.68 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
+| Core WASM bundle | `wasm/sculta.wasm` | `1,487,426 B` (`1,452.56 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
 | Opt-in Print binary | `target/release/sculta-print` | `2,405,824 B` (`2.294 MB`) | Standalone CLI + opt-in `--mcp` (`391` `o200k_base` tokens) |
 | RAG SQLite Index | `research/rag/sculta_print_kb.sqlite` | `1,802,240 B` (`1.7188 MiB`) | `448` chunks, FTS5 + IDF vocab, read-only queryable |
 | Raw Corpora + Report | `research/corpus/*.jsonl` + `nurb_inspection.md` | `290,300 B` (`269,323 B` JSONL) | `130` verified records + `1` report (`75,723` `o200k_base` tok) |
