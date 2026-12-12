@@ -3,9 +3,9 @@
 
 use sculta_print::{
     default_material_for_printer, get_material, get_printer, list_heat_inserts, list_materials,
-    list_printers, load_input_path, mcp, parse_tech, DfmCheckStatus, DfmOptions,
-    Export3mfOptions, MaterialProfile, OrientCandidate, PrintError, PrinterProfile, Tech,
-    UnitMode, UnitScale, DEFAULT_PRINTER_ID,
+    list_printers, load_input_path, mcp, parse_tech, DfmCheckStatus, DfmOptions, Export3mfOptions,
+    MaterialProfile, OrientCandidate, PrintError, PrinterProfile, Tech, UnitMode, UnitScale,
+    DEFAULT_PRINTER_ID,
 };
 use serde::Serialize;
 use std::path::Path;
@@ -727,7 +727,9 @@ fn run_profiles(args: &[String]) -> Result<ExitCode, CliErr> {
                 i += 1;
             }
             _ => {
-                return Err(CliErr::usage(format!("unknown argument '{raw}' for profiles")));
+                return Err(CliErr::usage(format!(
+                    "unknown argument '{raw}' for profiles"
+                )));
             }
         }
     }

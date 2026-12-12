@@ -178,7 +178,9 @@ impl Pivot {
             "origin" | "world" => Ok(Pivot::Origin),
             "center" | "centre" => Ok(Pivot::Center),
             "base" | "bottom" => Ok(Pivot::Base),
-            other => Err(format!("unknown pivot '{other}' (expected origin, center, base, or a point (x,y,z))")),
+            other => Err(format!(
+                "unknown pivot '{other}' (expected origin, center, base, or a point (x,y,z))"
+            )),
         }
     }
 
@@ -193,7 +195,11 @@ impl Pivot {
                 }
                 let bb = mesh.aabb();
                 let c = (bb.min + bb.max) * 0.5;
-                if *self == Pivot::Base { Vec3::new(c.x, c.y, bb.min.z) } else { c }
+                if *self == Pivot::Base {
+                    Vec3::new(c.x, c.y, bb.min.z)
+                } else {
+                    c
+                }
             }
         }
     }
@@ -248,11 +254,23 @@ impl Clone for Face {
         Self {
             verts: SmallVec::from_slice(&self.verts),
             lineage: self.lineage,
-            tags: if self.tags.is_empty() { SmallVec::new() } else { self.tags.clone() },
+            tags: if self.tags.is_empty() {
+                SmallVec::new()
+            } else {
+                self.tags.clone()
+            },
             op_id: self.op_id,
             mat_id: self.mat_id,
-            uvs: if self.uvs.is_empty() { Vec::new() } else { self.uvs.clone() },
-            colors: if self.colors.is_empty() { Vec::new() } else { self.colors.clone() },
+            uvs: if self.uvs.is_empty() {
+                Vec::new()
+            } else {
+                self.uvs.clone()
+            },
+            colors: if self.colors.is_empty() {
+                Vec::new()
+            } else {
+                self.colors.clone()
+            },
             surface: self.surface,
         }
     }
@@ -295,7 +313,11 @@ impl Face {
 /// Canonical undirected edge key (min_v, max_v).
 #[inline]
 pub fn edge_key(a: usize, b: usize) -> (usize, usize) {
-    if a < b { (a, b) } else { (b, a) }
+    if a < b {
+        (a, b)
+    } else {
+        (b, a)
+    }
 }
 
 /// Adjacency index computed on demand for O(1) topological queries.
@@ -347,13 +369,18 @@ struct GeomHasher {
 
 impl GeomHasher {
     fn new() -> Self {
-        Self { a: 0x243F_6A88_85A3_08D3, b: 0x1319_8A2E_0370_7344 }
+        Self {
+            a: 0x243F_6A88_85A3_08D3,
+            b: 0x1319_8A2E_0370_7344,
+        }
     }
 
     #[inline]
     fn word(&mut self, x: u64) {
         self.a = (self.a.rotate_left(23) ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        self.b = (self.b ^ x.rotate_left(31)).wrapping_mul(0xC2B2_AE3D_27D4_EB4F).rotate_left(29);
+        self.b = (self.b ^ x.rotate_left(31))
+            .wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+            .rotate_left(29);
     }
 
     fn finish(self) -> u128 {
@@ -418,13 +445,15 @@ impl PolyMesh {
     /// True if this exact geometry was proven free of self-intersections (by the full check or
     /// incrementally by a boolean from a certified operand). Costs one fingerprint pass.
     pub fn self_intersection_certified(&self) -> bool {
-        self.si_cert.is_some_and(|c| c == self.geometry_fingerprint())
+        self.si_cert
+            .is_some_and(|c| c == self.geometry_fingerprint())
     }
 
     /// True if this exact geometry was proven a closed, consistently oriented 2-manifold without
     /// pinched vertices (see `manifold_cert`). Costs one fingerprint pass.
     pub fn manifold_certified(&self) -> bool {
-        self.manifold_cert.is_some_and(|c| c == self.geometry_fingerprint())
+        self.manifold_cert
+            .is_some_and(|c| c == self.geometry_fingerprint())
     }
 
     /// `(self_intersection_certified(), manifold_certified())` for one fingerprint pass.
@@ -814,7 +843,12 @@ impl PolyMesh {
         idx
     }
 
-    pub fn add_face(&mut self, verts: impl Into<SmallVec<[usize; 4]>>, op_id: u32, tag: Option<&str>) -> usize {
+    pub fn add_face(
+        &mut self,
+        verts: impl Into<SmallVec<[usize; 4]>>,
+        op_id: u32,
+        tag: Option<&str>,
+    ) -> usize {
         let lid = self.alloc_lineage();
         let mut f = Face::new(verts, lid, op_id);
         if let Some(t) = tag {
@@ -1288,7 +1322,10 @@ impl PolyMesh {
         self.verts.extend_from_slice(&other.verts);
         let surf_offset = self.surfaces.len() as u32;
         self.surfaces.extend_from_slice(&other.surfaces);
-        let default_other_mat = if other.materials.is_empty() && !self.materials.is_empty() && !other.faces.is_empty() {
+        let default_other_mat = if other.materials.is_empty()
+            && !self.materials.is_empty()
+            && !other.faces.is_empty()
+        {
             Some(self.add_material(Material::default()))
         } else {
             None
@@ -1299,7 +1336,11 @@ impl PolyMesh {
             if self.materials.is_empty() && !self.faces.is_empty() {
                 self.materials.push(Material::default());
             }
-            other.materials.iter().map(|m| self.add_material(m.clone())).collect()
+            other
+                .materials
+                .iter()
+                .map(|m| self.add_material(m.clone()))
+                .collect()
         };
         for f in &other.faces {
             let mut nf = f.clone();
@@ -1341,7 +1382,10 @@ impl PolyMesh {
         for (s, c) in by_ptr {
             *by_name.entry(s).or_insert(0) += c;
         }
-        by_name.into_iter().map(|(t, c)| (t.to_string(), c)).collect()
+        by_name
+            .into_iter()
+            .map(|(t, c)| (t.to_string(), c))
+            .collect()
     }
 }
 

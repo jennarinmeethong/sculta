@@ -9,7 +9,13 @@ use std::f64::consts::PI;
 
 /// Axis-aligned box centered at the origin with dimensions (sx, sy, sz).
 pub fn make_box(sx: f64, sy: f64, sz: f64, op_id: u32) -> PolyMesh {
-    if !sx.is_finite() || !sy.is_finite() || !sz.is_finite() || sx <= 1e-9 || sy <= 1e-9 || sz <= 1e-9 {
+    if !sx.is_finite()
+        || !sy.is_finite()
+        || !sz.is_finite()
+        || sx <= 1e-9
+        || sy <= 1e-9
+        || sz <= 1e-9
+    {
         return PolyMesh::new();
     }
     let hx = sx * 0.5;
@@ -89,7 +95,12 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
         let side_surf = if segs >= MIN_ANALYTIC_CURVED_SEGS {
             let semi = (r_bot / height).atan();
             Some(SurfaceRef::new(
-                m.add_surface(AnalyticSurface::cone(Vec3::new(0.0, 0.0, hz), -Vec3::Z, 0.0, semi)),
+                m.add_surface(AnalyticSurface::cone(
+                    Vec3::new(0.0, 0.0, hz),
+                    -Vec3::Z,
+                    0.0,
+                    semi,
+                )),
                 true,
             ))
         } else {
@@ -97,7 +108,11 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
         };
         for i in 0..segs {
             let j = (i + 1) % segs;
-            let fi = m.add_face(smallvec![bot_ring[i], bot_ring[j], apex], op_id, Some("side"));
+            let fi = m.add_face(
+                smallvec![bot_ring[i], bot_ring[j], apex],
+                op_id,
+                Some("side"),
+            );
             if let Some(sr) = side_surf {
                 m.faces[fi].surface = Some(sr);
             } else {
@@ -124,7 +139,12 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
         let side_surf = if segs >= MIN_ANALYTIC_CURVED_SEGS {
             let semi = (r_top / height).atan();
             Some(SurfaceRef::new(
-                m.add_surface(AnalyticSurface::cone(Vec3::new(0.0, 0.0, -hz), Vec3::Z, 0.0, semi)),
+                m.add_surface(AnalyticSurface::cone(
+                    Vec3::new(0.0, 0.0, -hz),
+                    Vec3::Z,
+                    0.0,
+                    semi,
+                )),
                 true,
             ))
         } else {
@@ -132,7 +152,11 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
         };
         for i in 0..segs {
             let j = (i + 1) % segs;
-            let fi = m.add_face(smallvec![apex, top_ring[j], top_ring[i]], op_id, Some("side"));
+            let fi = m.add_face(
+                smallvec![apex, top_ring[j], top_ring[i]],
+                op_id,
+                Some("side"),
+            );
             if let Some(sr) = side_surf {
                 m.faces[fi].surface = Some(sr);
             } else {
@@ -166,13 +190,23 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
         } else if r_top > r_bot {
             let semi = ((r_top - r_bot) / height).atan();
             Some(SurfaceRef::new(
-                m.add_surface(AnalyticSurface::cone(Vec3::new(0.0, 0.0, -hz), Vec3::Z, r_bot, semi)),
+                m.add_surface(AnalyticSurface::cone(
+                    Vec3::new(0.0, 0.0, -hz),
+                    Vec3::Z,
+                    r_bot,
+                    semi,
+                )),
                 true,
             ))
         } else {
             let semi = ((r_bot - r_top) / height).atan();
             Some(SurfaceRef::new(
-                m.add_surface(AnalyticSurface::cone(Vec3::new(0.0, 0.0, hz), -Vec3::Z, r_top, semi)),
+                m.add_surface(AnalyticSurface::cone(
+                    Vec3::new(0.0, 0.0, hz),
+                    -Vec3::Z,
+                    r_top,
+                    semi,
+                )),
                 true,
             ))
         }
@@ -231,14 +265,23 @@ pub fn make_sphere(radius: f64, u_segs: usize, v_segs: usize, op_id: u32) -> Pol
     // South cap
     for iu in 0..u_segs {
         let j = (iu + 1) % u_segs;
-        m.add_face(smallvec![south, rings[0][j], rings[0][iu]], op_id, Some("surface"));
+        m.add_face(
+            smallvec![south, rings[0][j], rings[0][iu]],
+            op_id,
+            Some("surface"),
+        );
     }
     // Middle quads
     for ir in 0..(rings.len() - 1) {
         for iu in 0..u_segs {
             let j = (iu + 1) % u_segs;
             m.add_face(
-                smallvec![rings[ir][iu], rings[ir][j], rings[ir + 1][j], rings[ir + 1][iu]],
+                smallvec![
+                    rings[ir][iu],
+                    rings[ir][j],
+                    rings[ir + 1][j],
+                    rings[ir + 1][iu]
+                ],
                 op_id,
                 Some("surface"),
             );
@@ -248,7 +291,11 @@ pub fn make_sphere(radius: f64, u_segs: usize, v_segs: usize, op_id: u32) -> Pol
     let last = rings.len() - 1;
     for iu in 0..u_segs {
         let j = (iu + 1) % u_segs;
-        m.add_face(smallvec![north, rings[last][iu], rings[last][j]], op_id, Some("surface"));
+        m.add_face(
+            smallvec![north, rings[last][iu], rings[last][j]],
+            op_id,
+            Some("surface"),
+        );
     }
     if u_segs >= MIN_ANALYTIC_CURVED_SEGS && v_segs >= 8 {
         let sid = m.add_surface(AnalyticSurface::sphere(Vec3::ZERO, radius));
@@ -264,7 +311,13 @@ pub fn make_sphere(radius: f64, u_segs: usize, v_segs: usize, op_id: u32) -> Pol
 }
 
 /// Torus centered at origin lying in the XY plane.
-pub fn make_torus(major_r: f64, minor_r: f64, major_segs: usize, minor_segs: usize, op_id: u32) -> PolyMesh {
+pub fn make_torus(
+    major_r: f64,
+    minor_r: f64,
+    major_segs: usize,
+    minor_segs: usize,
+    op_id: u32,
+) -> PolyMesh {
     if !major_r.is_finite() || !minor_r.is_finite() || major_r <= 1e-9 || minor_r <= 1e-9 {
         return PolyMesh::new();
     }
@@ -297,7 +350,12 @@ pub fn make_torus(major_r: f64, minor_r: f64, major_segs: usize, minor_segs: usi
     }
     m.ensure_outward_winding();
     if major_segs >= MIN_ANALYTIC_CURVED_SEGS && minor_segs >= 12 && major_r > minor_r + 1e-9 {
-        let sid = m.add_surface(AnalyticSurface::torus(Vec3::ZERO, Vec3::Z, major_r, minor_r));
+        let sid = m.add_surface(AnalyticSurface::torus(
+            Vec3::ZERO,
+            Vec3::Z,
+            major_r,
+            minor_r,
+        ));
         let sr = SurfaceRef::new(sid, true);
         for f in &mut m.faces {
             f.surface = Some(sr);
@@ -315,8 +373,14 @@ pub fn make_revolve(profile: &[(f64, f64)], segs: usize, op_id: u32) -> Result<P
     if profile.len() < 2 {
         return Err("revolve profile requires at least 2 (r, z) points".into());
     }
-    if let Some((i, &(r, z))) = profile.iter().enumerate().find(|(_, p)| !p.0.is_finite() || !p.1.is_finite()) {
-        return Err(format!("revolve: profile point {i} ({r}, {z}) is not finite"));
+    if let Some((i, &(r, z))) = profile
+        .iter()
+        .enumerate()
+        .find(|(_, p)| !p.0.is_finite() || !p.1.is_finite())
+    {
+        return Err(format!(
+            "revolve: profile point {i} ({r}, {z}) is not finite"
+        ));
     }
     if let Some((i, &(r, z))) = profile.iter().enumerate().find(|(_, p)| p.0 < 0.0) {
         return Err(format!(
@@ -395,7 +459,11 @@ pub fn make_revolve(profile: &[(f64, f64)], segs: usize, op_id: u32) -> Result<P
             (Ring::Circle(c0), Ring::Circle(c1)) => {
                 for j in 0..segs {
                     let nj = (j + 1) % segs;
-                    faces_i.push(m.add_face(smallvec![c0[j], c0[nj], c1[nj], c1[j]], op_id, Some("profile")));
+                    faces_i.push(m.add_face(
+                        smallvec![c0[j], c0[nj], c1[nj], c1[j]],
+                        op_id,
+                        Some("profile"),
+                    ));
                 }
             }
         }
@@ -420,10 +488,20 @@ pub fn make_revolve(profile: &[(f64, f64)], segs: usize, op_id: u32) -> Result<P
                 let semi = (dr.abs() / dz.abs()).atan();
                 if r1 > r0 {
                     let axis = if dz > 0.0 { Vec3::Z } else { -Vec3::Z };
-                    Some(AnalyticSurface::cone(Vec3::new(0.0, 0.0, z0), axis, r0, semi))
+                    Some(AnalyticSurface::cone(
+                        Vec3::new(0.0, 0.0, z0),
+                        axis,
+                        r0,
+                        semi,
+                    ))
                 } else {
                     let axis = if dz > 0.0 { -Vec3::Z } else { Vec3::Z };
-                    Some(AnalyticSurface::cone(Vec3::new(0.0, 0.0, z1), axis, r1, semi))
+                    Some(AnalyticSurface::cone(
+                        Vec3::new(0.0, 0.0, z1),
+                        axis,
+                        r1,
+                        semi,
+                    ))
                 }
             } else {
                 None
@@ -447,7 +525,13 @@ pub fn make_revolve(profile: &[(f64, f64)], segs: usize, op_id: u32) -> Result<P
 
 /// Sweep a circular tube along a 3D polyline using twist-free parallel transport frames and miter
 /// joints (see `add_sweep_rings`).
-pub fn make_tube(points: &[Vec3], radius: f64, ring_segs: usize, closed: bool, op_id: u32) -> Result<PolyMesh, String> {
+pub fn make_tube(
+    points: &[Vec3],
+    radius: f64,
+    ring_segs: usize,
+    closed: bool,
+    op_id: u32,
+) -> Result<PolyMesh, String> {
     if !radius.is_finite() || radius <= 1e-9 {
         return Err(format!("tube requires radius > 0 (got {radius})"));
     }
@@ -465,7 +549,10 @@ pub fn make_tube(points: &[Vec3], radius: f64, ring_segs: usize, closed: bool, o
     let same_tol_sq = (radius * 1e-6).powi(2);
     let mut cleaned: Vec<Vec3> = Vec::with_capacity(points.len());
     for &p in points {
-        if cleaned.last().is_none_or(|q| (p - *q).len_sq() > same_tol_sq) {
+        if cleaned
+            .last()
+            .is_none_or(|q| (p - *q).len_sq() > same_tol_sq)
+        {
             cleaned.push(p);
         }
     }
@@ -572,7 +659,9 @@ pub fn make_arc_tube(
         return Err(format!("arc_tube requires r > 0 (got {tube_r})"));
     }
     if !rx.is_finite() || !rz.is_finite() || (rx.abs() <= 1e-9 && rz.abs() <= 1e-9) {
-        return Err(format!("arc_tube requires non-zero rx or rz (got rx={rx}, rz={rz})"));
+        return Err(format!(
+            "arc_tube requires non-zero rx or rz (got rx={rx}, rz={rz})"
+        ));
     }
     if !(end_deg - start_deg).is_finite() || (end_deg - start_deg).abs() <= 1e-6 {
         return Err("arc_tube requires non-zero angular span".into());
@@ -591,7 +680,8 @@ pub fn make_arc_tube(
         let mut m = PolyMesh::new();
         let mut rings: Vec<Vec<usize>> = Vec::with_capacity(arc_segs + 1);
         for i in 0..=arc_segs {
-            let u = (start_deg + (end_deg - start_deg) * (i as f64) / (arc_segs as f64)).to_radians();
+            let u =
+                (start_deg + (end_deg - start_deg) * (i as f64) / (arc_segs as f64)).to_radians();
             let (su, cu) = u.sin_cos();
             let rad_dir = Vec3::new(cu, 0.0, su);
             let ring_c = center + rad_dir * major_r;
@@ -618,7 +708,8 @@ pub fn make_arc_tube(
         let wall_end = m.faces.len();
         let start_cap: smallvec::SmallVec<[usize; 4]> = rings[0].iter().copied().collect();
         let fs = m.add_face(start_cap, op_id, Some("cap_start"));
-        let end_cap: smallvec::SmallVec<[usize; 4]> = rings[arc_segs].iter().rev().copied().collect();
+        let end_cap: smallvec::SmallVec<[usize; 4]> =
+            rings[arc_segs].iter().rev().copied().collect();
         let fe = m.add_face(end_cap, op_id, Some("cap_end"));
         m.ensure_outward_winding();
         if arc_segs >= 12 && ring_segs >= 12 {
@@ -642,18 +733,29 @@ pub fn make_arc_tube(
     let mut pts = Vec::with_capacity(arc_segs + 1);
     for i in 0..=arc_segs {
         let t = (start_deg + (end_deg - start_deg) * (i as f64) / (arc_segs as f64)).to_radians();
-        pts.push(Vec3::new(center.x + rx * t.cos(), center.y, center.z + rz * t.sin()));
+        pts.push(Vec3::new(
+            center.x + rx * t.cos(),
+            center.y,
+            center.z + rz * t.sin(),
+        ));
     }
     make_tube(&pts, tube_r, ring_segs, false, op_id)
 }
 
 /// Extrude a 2D simple polygon along Z from z0 to z1.
-pub fn make_extrude_2d(pts_2d: &[(f64, f64)], z0: f64, z1: f64, op_id: u32) -> Result<PolyMesh, String> {
+pub fn make_extrude_2d(
+    pts_2d: &[(f64, f64)],
+    z0: f64,
+    z1: f64,
+    op_id: u32,
+) -> Result<PolyMesh, String> {
     if pts_2d.len() < 3 {
         return Err("extrude_2d requires at least 3 2D points".into());
     }
     if !z0.is_finite() || !z1.is_finite() || (z1 - z0).abs() <= 1e-9 {
-        return Err(format!("extrude_2d requires |z1 - z0| > 0 (got z0={z0}, z1={z1})"));
+        return Err(format!(
+            "extrude_2d requires |z1 - z0| > 0 (got z0={z0}, z1={z1})"
+        ));
     }
     // Ensure CCW winding in XY
     let mut area2 = 0.0;
@@ -681,7 +783,11 @@ pub fn make_extrude_2d(pts_2d: &[(f64, f64)], z0: f64, z1: f64, op_id: u32) -> R
     }
     for i in 0..n {
         let j = (i + 1) % n;
-        m.add_face(smallvec![bot[i], bot[j], top[j], top[i]], op_id, Some("side"));
+        m.add_face(
+            smallvec![bot[i], bot[j], top[j], top[i]],
+            op_id,
+            Some("side"),
+        );
     }
     let bot_rev: smallvec::SmallVec<[usize; 4]> = bot.iter().rev().copied().collect();
     m.add_face(bot_rev, op_id, Some("bottom"));
@@ -701,7 +807,13 @@ pub fn make_extrude_2d(pts_2d: &[(f64, f64)], z0: f64, z1: f64, op_id: u32) -> R
 
 /// Hollow cylinder / pipe aligned with Z, centered at origin (`z in [-h/2, +h/2]`).
 /// Exact genus=1 manifold topology with zero booleans required.
-pub fn make_pipe(r_out: f64, r_in: f64, height: f64, segs: usize, op_id: u32) -> Result<PolyMesh, String> {
+pub fn make_pipe(
+    r_out: f64,
+    r_in: f64,
+    height: f64,
+    segs: usize,
+    op_id: u32,
+) -> Result<PolyMesh, String> {
     if r_out <= 1e-6 || r_in <= 1e-6 || r_in >= r_out - 1e-6 {
         return Err(format!("pipe requires 0 < r_in ({r_in}) < r_out ({r_out})"));
     }
@@ -728,7 +840,10 @@ pub fn make_pipe(r_out: f64, r_in: f64, height: f64, segs: usize, op_id: u32) ->
     let (outer_sr, inner_sr) = if segs >= MIN_ANALYTIC_CURVED_SEGS {
         let so = m.add_surface(AnalyticSurface::cylinder(Vec3::ZERO, Vec3::Z, r_out));
         let si = m.add_surface(AnalyticSurface::cylinder(Vec3::ZERO, Vec3::Z, r_in));
-        (Some(SurfaceRef::new(so, true)), Some(SurfaceRef::new(si, false)))
+        (
+            Some(SurfaceRef::new(so, true)),
+            Some(SurfaceRef::new(si, false)),
+        )
     } else {
         (None, None)
     };
@@ -814,7 +929,11 @@ fn resample_closed_2d(pts_raw: &[(f64, f64)], n: usize) -> Result<Vec<(f64, f64)
         }
         let s0 = cum[seg];
         let s1 = cum[seg + 1];
-        let t = if s1 - s0 > 1e-12 { (target - s0) / (s1 - s0) } else { 0.0 };
+        let t = if s1 - s0 > 1e-12 {
+            (target - s0) / (s1 - s0)
+        } else {
+            0.0
+        };
         let a = pts[seg];
         let b = pts[(seg + 1) % m];
         sampled.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
@@ -865,7 +984,11 @@ fn align_ring_to_prev(prev: &[(f64, f64)], curr: &mut [(f64, f64)]) {
 }
 
 /// Watertight loft interpolating arbitrary 2D cross-section polygons across elevations `(z, poly_2d)`.
-pub fn make_loft(sections: &[(f64, Vec<(f64, f64)>)], segs: usize, op_id: u32) -> Result<PolyMesh, String> {
+pub fn make_loft(
+    sections: &[(f64, Vec<(f64, f64)>)],
+    segs: usize,
+    op_id: u32,
+) -> Result<PolyMesh, String> {
     make_loft_ext(sections, segs, 0.0, true, op_id)
 }
 
@@ -883,7 +1006,9 @@ pub fn make_loft_ext(
         return Err("loft requires at least 2 (z, profile) sections".into());
     }
     if !thickness.is_finite() || thickness < 0.0 {
-        return Err(format!("loft thickness must be finite and >= 0 (got {thickness})"));
+        return Err(format!(
+            "loft thickness must be finite and >= 0 (got {thickness})"
+        ));
     }
     for (z, _) in sections {
         if !z.is_finite() {
@@ -958,7 +1083,11 @@ pub fn make_loft_ext(
                 if n.len_sq() <= 1e-24 {
                     n = Vec3::new(p.x - cx, p.y - cy, 0.0);
                 }
-                let unit_n = if n.len_sq() > 1e-24 { n.normalized() } else { Vec3::X };
+                let unit_n = if n.len_sq() > 1e-24 {
+                    n.normalized()
+                } else {
+                    Vec3::X
+                };
                 o_ring.push(m.add_vert(p));
                 i_ring.push(m.add_vert(p - unit_n * thickness));
             }
@@ -970,12 +1099,22 @@ pub fn make_loft_ext(
             for i in 0..segs {
                 let j = (i + 1) % segs;
                 m.add_face(
-                    smallvec![outer_idx[s][i], outer_idx[s][j], outer_idx[s + 1][j], outer_idx[s + 1][i]],
+                    smallvec![
+                        outer_idx[s][i],
+                        outer_idx[s][j],
+                        outer_idx[s + 1][j],
+                        outer_idx[s + 1][i]
+                    ],
                     op_id,
                     Some("loft"),
                 );
                 m.add_face(
-                    smallvec![inner_idx[s][i], inner_idx[s + 1][i], inner_idx[s + 1][j], inner_idx[s][j]],
+                    smallvec![
+                        inner_idx[s][i],
+                        inner_idx[s + 1][i],
+                        inner_idx[s + 1][j],
+                        inner_idx[s][j]
+                    ],
                     op_id,
                     Some("inner"),
                 );
@@ -985,12 +1124,22 @@ pub fn make_loft_ext(
         for i in 0..segs {
             let j = (i + 1) % segs;
             m.add_face(
-                smallvec![outer_idx[0][i], inner_idx[0][i], inner_idx[0][j], outer_idx[0][j]],
+                smallvec![
+                    outer_idx[0][i],
+                    inner_idx[0][i],
+                    inner_idx[0][j],
+                    outer_idx[0][j]
+                ],
                 op_id,
                 Some("bottom"),
             );
             m.add_face(
-                smallvec![outer_idx[last][i], outer_idx[last][j], inner_idx[last][j], inner_idx[last][i]],
+                smallvec![
+                    outer_idx[last][i],
+                    outer_idx[last][j],
+                    inner_idx[last][j],
+                    inner_idx[last][i]
+                ],
                 op_id,
                 Some("top"),
             );
@@ -1048,10 +1197,14 @@ pub fn make_sheet(
     let cols = grid[0].len();
     let min_cols = if wrap_u { 3 } else { 2 };
     if cols < min_cols {
-        return Err(format!("sheet requires at least {min_cols} columns per row (got {cols})"));
+        return Err(format!(
+            "sheet requires at least {min_cols} columns per row (got {cols})"
+        ));
     }
     if rows * cols > 65_536 {
-        return Err(format!("sheet grid too large ({rows}x{cols} > 65536 vertices)"));
+        return Err(format!(
+            "sheet grid too large ({rows}x{cols} > 65536 vertices)"
+        ));
     }
     for (r, row) in grid.iter().enumerate() {
         if row.len() != cols {
@@ -1067,7 +1220,9 @@ pub fn make_sheet(
         }
     }
     if !thickness.is_finite() || thickness <= 1e-6 {
-        return Err(format!("sheet thickness must be finite and > 0 (got {thickness})"));
+        return Err(format!(
+            "sheet thickness must be finite and > 0 (got {thickness})"
+        ));
     }
 
     let n_u = if wrap_u { cols } else { cols - 1 };
@@ -1119,7 +1274,11 @@ pub fn make_sheet(
                         }
                     }
                 }
-                if fb.len_sq() > 1e-24 { fb.normalized() } else { any_valid_n }
+                if fb.len_sq() > 1e-24 {
+                    fb.normalized()
+                } else {
+                    any_valid_n
+                }
             };
             let p = grid[r][c];
             front[r][c] = m.add_vert(p + n * half_t);
@@ -1152,7 +1311,12 @@ pub fn make_sheet(
             Some("rim"),
         );
         m.add_face(
-            smallvec![front[last_r][c], front[last_r][cn], back[last_r][cn], back[last_r][c]],
+            smallvec![
+                front[last_r][c],
+                front[last_r][cn],
+                back[last_r][cn],
+                back[last_r][c]
+            ],
             op_id,
             Some("rim"),
         );
@@ -1167,7 +1331,12 @@ pub fn make_sheet(
                 Some("rim"),
             );
             m.add_face(
-                smallvec![front[r][last_c], back[r][last_c], back[r + 1][last_c], front[r + 1][last_c]],
+                smallvec![
+                    front[r][last_c],
+                    back[r][last_c],
+                    back[r + 1][last_c],
+                    front[r + 1][last_c]
+                ],
                 op_id,
                 Some("rim"),
             );
@@ -1198,10 +1367,7 @@ pub fn make_thread(
     segs_per_turn: usize,
     op_id: u32,
 ) -> Result<PolyMesh, String> {
-    if !r_minor.is_finite()
-        || !r_major.is_finite()
-        || r_minor <= 1e-5
-        || r_major <= r_minor + 1e-5
+    if !r_minor.is_finite() || !r_major.is_finite() || r_minor <= 1e-5 || r_major <= r_minor + 1e-5
     {
         return Err("thread requires finite 0 < r_minor < r_major".into());
     }
@@ -1255,7 +1421,12 @@ pub fn make_thread(
         for j in 0..segs {
             let nj = (j + 1) % segs;
             m.add_face(
-                smallvec![rings[ir][j], rings[ir][nj], rings[ir + 1][nj], rings[ir + 1][j]],
+                smallvec![
+                    rings[ir][j],
+                    rings[ir][nj],
+                    rings[ir + 1][nj],
+                    rings[ir + 1][j]
+                ],
                 op_id,
                 Some("thread"),
             );
@@ -1354,46 +1525,126 @@ pub fn make_text_3d(text: &str, height: f64, depth: f64, op_id: u32) -> Result<P
     }
     let glyph = |ch: char| -> [u8; 7] {
         match ch.to_ascii_uppercase() {
-            'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
-            'B' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
-            'C' => [0b01111, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b01111],
-            'D' => [0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110],
-            'E' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
-            'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
-            'G' => [0b01111, 0b10000, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110],
-            'H' => [0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
-            'I' => [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b11111],
-            'J' => [0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100],
-            'K' => [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
-            'L' => [0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
-            'M' => [0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001],
-            'N' => [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
-            'O' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
-            'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
-            'Q' => [0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101],
-            'R' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
-            'S' => [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110],
-            'T' => [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
-            'U' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
-            'V' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
-            'W' => [0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001],
-            'X' => [0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001],
-            'Y' => [0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100],
-            'Z' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111],
-            '0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
-            '1' => [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
-            '2' => [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
-            '3' => [0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110],
-            '4' => [0b10010, 0b10010, 0b10010, 0b11111, 0b00010, 0b00010, 0b00010],
-            '5' => [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
-            '6' => [0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110],
-            '7' => [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
-            '8' => [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
-            '9' => [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
-            '-' => [0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000],
-            '.' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100],
-            '_' => [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111],
-            ':' => [0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000],
+            'A' => [
+                0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
+            ],
+            'B' => [
+                0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110,
+            ],
+            'C' => [
+                0b01111, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b01111,
+            ],
+            'D' => [
+                0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110,
+            ],
+            'E' => [
+                0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111,
+            ],
+            'F' => [
+                0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000,
+            ],
+            'G' => [
+                0b01111, 0b10000, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110,
+            ],
+            'H' => [
+                0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
+            ],
+            'I' => [
+                0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b11111,
+            ],
+            'J' => [
+                0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100,
+            ],
+            'K' => [
+                0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001,
+            ],
+            'L' => [
+                0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111,
+            ],
+            'M' => [
+                0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001,
+            ],
+            'N' => [
+                0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001,
+            ],
+            'O' => [
+                0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
+            ],
+            'P' => [
+                0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000,
+            ],
+            'Q' => [
+                0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101,
+            ],
+            'R' => [
+                0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001,
+            ],
+            'S' => [
+                0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110,
+            ],
+            'T' => [
+                0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,
+            ],
+            'U' => [
+                0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,
+            ],
+            'V' => [
+                0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100,
+            ],
+            'W' => [
+                0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001,
+            ],
+            'X' => [
+                0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001,
+            ],
+            'Y' => [
+                0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100,
+            ],
+            'Z' => [
+                0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111,
+            ],
+            '0' => [
+                0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
+            ],
+            '1' => [
+                0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+            ],
+            '2' => [
+                0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
+            ],
+            '3' => [
+                0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
+            ],
+            '4' => [
+                0b10010, 0b10010, 0b10010, 0b11111, 0b00010, 0b00010, 0b00010,
+            ],
+            '5' => [
+                0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+            ],
+            '6' => [
+                0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110,
+            ],
+            '7' => [
+                0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+            ],
+            '8' => [
+                0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+            ],
+            '9' => [
+                0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110,
+            ],
+            '-' => [
+                0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000,
+            ],
+            '.' => [
+                0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100,
+            ],
+            '_' => [
+                0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111,
+            ],
+            ':' => [
+                0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000,
+            ],
             _ => [0; 7],
         }
     };
@@ -1482,10 +1733,14 @@ pub fn make_gear(
         return Err(format!("gear: teeth must be in 4..=200 (got {teeth})"));
     }
     if !module.is_finite() || module <= 1e-6 {
-        return Err(format!("gear: module must be finite and > 0 (got {module})"));
+        return Err(format!(
+            "gear: module must be finite and > 0 (got {module})"
+        ));
     }
     if !height.is_finite() || height <= 1e-6 {
-        return Err(format!("gear: height must be finite and > 0 (got {height})"));
+        return Err(format!(
+            "gear: height must be finite and > 0 (got {height})"
+        ));
     }
     if !pressure_angle_deg.is_finite() || !(5.0..=45.0).contains(&pressure_angle_deg) {
         return Err(format!(
@@ -1493,7 +1748,9 @@ pub fn make_gear(
         ));
     }
     if !bore.is_finite() || bore < 0.0 {
-        return Err(format!("gear: bore radius must be finite and >= 0 (got {bore})"));
+        return Err(format!(
+            "gear: bore radius must be finite and >= 0 (got {bore})"
+        ));
     }
 
     let z = teeth as f64;
@@ -1670,7 +1927,11 @@ pub(crate) fn add_sweep_rings(
     };
     // The first frame is built for the direction at point 0 and turned onto the first segment. On a
     // closed path that direction is `p[1] - p[n-1]`, which keeps the profile's roll against the loop.
-    let seed = if closed { (path[1] - path[n - 1]).normalized() } else { dirs[0] };
+    let seed = if closed {
+        (path[1] - path[n - 1]).normalized()
+    } else {
+        dirs[0]
+    };
     let seed = if seed.len_sq() < 1e-12 { dirs[0] } else { seed };
     let mut normal = if seed.dot(up).abs() < 0.9 {
         seed.cross(up).normalized()
@@ -1730,14 +1991,21 @@ pub(crate) fn add_sweep_rings(
     for k in 0..seg_count {
         let (a, b) = (path[k], path[(k + 1) % n]);
         let min_run = 1e-9 * (b - a).len();
-        if rings[k].iter().zip(&rings[(k + 1) % n]).any(|(p, q)| (*q - *p).dot(dirs[k]) <= min_run) {
+        if rings[k]
+            .iter()
+            .zip(&rings[(k + 1) % n])
+            .any(|(p, q)| (*q - *p).dot(dirs[k]) <= min_run)
+        {
             return Err(format!(
                 "{what}: the segment from ({}, {}, {}) to ({}, {}, {}) is too short for the miter joints at its ends, so the sweep self-intersects (lengthen it, soften the turn or shrink the cross-section)",
                 a.x, a.y, a.z, b.x, b.y, b.z
             ));
         }
     }
-    Ok(rings.into_iter().map(|ring| ring.into_iter().map(|p| m.add_vert(p)).collect()).collect())
+    Ok(rings
+        .into_iter()
+        .map(|ring| ring.into_iter().map(|p| m.add_vert(p)).collect())
+        .collect())
 }
 
 fn rodrigues(v: Vec3, axis: Vec3, angle: f64) -> Vec3 {

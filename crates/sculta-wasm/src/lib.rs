@@ -3,7 +3,9 @@
 //!   cargo build --release --target wasm32-unknown-unknown --manifest-path crates/sculta-wasm/Cargo.toml
 
 use sculta_core::{MeshInvariants, Scene};
-use sculta_lang::{eval_script_with_unit, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF};
+use sculta_lang::{
+    eval_script_with_unit, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF,
+};
 use serde_json::json;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -260,7 +262,9 @@ pub unsafe extern "C" fn sculta_session_eval(
     strict: u32,
 ) -> u32 {
     // SAFETY: Same code slice contract, with no unit override.
-    unsafe { sculta_session_eval_with_unit(id, code_ptr, code_len, dialect, strict, std::ptr::null(), 0) }
+    unsafe {
+        sculta_session_eval_with_unit(id, code_ptr, code_len, dialect, strict, std::ptr::null(), 0)
+    }
 }
 
 /// Evaluate with an optional transactional unit override.
@@ -281,7 +285,9 @@ pub unsafe extern "C" fn sculta_session_eval_with_unit(
         None
     } else {
         // SAFETY: The caller supplies a readable unit slice.
-        match unsafe { read_utf8(unit_ptr, unit_len) }.and_then(|name| sculta_core::Unit::parse(&name)) {
+        match unsafe { read_utf8(unit_ptr, unit_len) }
+            .and_then(|name| sculta_core::Unit::parse(&name))
+        {
             Ok(unit) => Some(unit),
             Err(e) => return STATE.with(|st| st.borrow_mut().set_err(e)),
         }
@@ -329,9 +335,8 @@ pub extern "C" fn sculta_session_inspect(id: u32) -> u32 {
                 obs.text.push_str(&sync);
             }
         }
-        let payload = serde_json::to_string(&obs).unwrap_or_else(|e| {
-            json!({ "ok": false, "text": format!("ERR: {e}") }).to_string()
-        });
+        let payload = serde_json::to_string(&obs)
+            .unwrap_or_else(|e| json!({ "ok": false, "text": format!("ERR: {e}") }).to_string());
         s.set_ok_str(payload)
     })
 }
@@ -462,7 +467,12 @@ pub unsafe extern "C" fn sculta_session_tx(
                     None => scene.rollback_latest(),
                 };
                 rolled
-                    .map(|tag| format!("OK rolled back to '{tag}'\n{}", scene.observe(0.0, None).text))
+                    .map(|tag| {
+                        format!(
+                            "OK rolled back to '{tag}'\n{}",
+                            scene.observe(0.0, None).text
+                        )
+                    })
                     .map_err(|e| e.to_string())
             }
             "undo" => scene
@@ -873,6 +883,8 @@ mod tests {
         // SAFETY: Zero length never dereferences the pointer.
         assert_eq!(unsafe { read_utf8(std::ptr::null(), 0) }.unwrap(), "");
         // SAFETY: Zero length never dereferences the pointer.
-        assert!(unsafe { read_bytes(std::ptr::null(), 0) }.unwrap().is_empty());
+        assert!(unsafe { read_bytes(std::ptr::null(), 0) }
+            .unwrap()
+            .is_empty());
     }
 }

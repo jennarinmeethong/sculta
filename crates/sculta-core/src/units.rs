@@ -24,11 +24,14 @@ impl Unit {
     pub fn parse(s: &str) -> Result<Self, String> {
         match s.trim().to_lowercase().as_str() {
             "m" | "meter" | "meters" | "metre" | "metres" => Ok(Self::Meter),
-            "mm" | "millimeter" | "millimeters" | "millimetre" | "millimetres" => Ok(Self::Millimeter),
-            "cm" | "centimeter" | "centimeters" | "centimetre" | "centimetres" => Ok(Self::Centimeter),
-            "um" | "micron" | "microns" | "micrometer" | "micrometers" | "micrometre" | "micrometres" => {
-                Ok(Self::Micrometer)
+            "mm" | "millimeter" | "millimeters" | "millimetre" | "millimetres" => {
+                Ok(Self::Millimeter)
             }
+            "cm" | "centimeter" | "centimeters" | "centimetre" | "centimetres" => {
+                Ok(Self::Centimeter)
+            }
+            "um" | "micron" | "microns" | "micrometer" | "micrometers" | "micrometre"
+            | "micrometres" => Ok(Self::Micrometer),
             "in" | "inch" | "inches" => Ok(Self::Inch),
             "ft" | "foot" | "feet" => Ok(Self::Foot),
             other => Err(format!(

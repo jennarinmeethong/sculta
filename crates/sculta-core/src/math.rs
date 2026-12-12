@@ -12,10 +12,26 @@ pub struct Vec3 {
 }
 
 impl Vec3 {
-    pub const ZERO: Self = Self { x: 0.0, y: 0.0, z: 0.0 };
-    pub const X: Self = Self { x: 1.0, y: 0.0, z: 0.0 };
-    pub const Y: Self = Self { x: 0.0, y: 1.0, z: 0.0 };
-    pub const Z: Self = Self { x: 0.0, y: 0.0, z: 1.0 };
+    pub const ZERO: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    pub const X: Self = Self {
+        x: 1.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    pub const Y: Self = Self {
+        x: 0.0,
+        y: 1.0,
+        z: 0.0,
+    };
+    pub const Z: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        z: 1.0,
+    };
 
     #[inline]
     pub const fn new(x: f64, y: f64, z: f64) -> Self {
@@ -24,7 +40,11 @@ impl Vec3 {
 
     #[inline]
     pub fn from_array(a: [f64; 3]) -> Self {
-        Self { x: a[0], y: a[1], z: a[2] }
+        Self {
+            x: a[0],
+            y: a[1],
+            z: a[2],
+        }
     }
 
     #[inline]
@@ -64,7 +84,11 @@ impl Vec3 {
     #[inline]
     pub fn normalized(self) -> Self {
         let l = self.len();
-        if l > 1e-15 { self / l } else { Self::ZERO }
+        if l > 1e-15 {
+            self / l
+        } else {
+            Self::ZERO
+        }
     }
 
     #[inline]
@@ -215,11 +239,19 @@ impl Aabb {
     }
 
     pub fn size(&self) -> Vec3 {
-        if self.is_valid() { self.max - self.min } else { Vec3::ZERO }
+        if self.is_valid() {
+            self.max - self.min
+        } else {
+            Vec3::ZERO
+        }
     }
 
     pub fn center(&self) -> Vec3 {
-        if self.is_valid() { (self.min + self.max) * 0.5 } else { Vec3::ZERO }
+        if self.is_valid() {
+            (self.min + self.max) * 0.5
+        } else {
+            Vec3::ZERO
+        }
     }
 
     pub fn overlaps(&self, other: &Self, eps: f64) -> bool {

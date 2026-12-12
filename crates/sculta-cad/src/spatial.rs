@@ -229,10 +229,13 @@ pub fn verify_anchors(
                 Ok(hit) => {
                     let normal_angle = a.expected_normal.map(|en| {
                         let a_n = Vec3::new(en[0], en[1], en[2]).normalized();
-                        let b_n = Vec3::new(hit.normal[0], hit.normal[1], hit.normal[2]).normalized();
+                        let b_n =
+                            Vec3::new(hit.normal[0], hit.normal[1], hit.normal[2]).normalized();
                         a_n.dot(b_n).clamp(-1.0, 1.0).acos().to_degrees()
                     });
-                    let normal_ok = normal_angle.map(|deg| deg <= normal_tol_deg).unwrap_or(true);
+                    let normal_ok = normal_angle
+                        .map(|deg| deg <= normal_tol_deg)
+                        .unwrap_or(true);
                     let (status, message) = if hit.distance > detach_tol {
                         (
                             AnchorStatus::Detached,
@@ -276,7 +279,11 @@ pub fn verify_anchors(
         .collect()
 }
 
-fn classify_face_surface(mesh: &PolyMesh, face_idx: usize, fallback_normal: Vec3) -> ProbedSurfaceKind {
+fn classify_face_surface(
+    mesh: &PolyMesh,
+    face_idx: usize,
+    fallback_normal: Vec3,
+) -> ProbedSurfaceKind {
     if let Some(sref) = mesh.faces[face_idx].surface {
         if let Some(surf) = mesh.surfaces.get(sref.id as usize) {
             return match *surf {

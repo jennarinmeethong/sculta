@@ -214,7 +214,8 @@ struct CommonResolved {
 fn resolve_common(args: &Value, roots: &[PathBuf]) -> std::result::Result<CommonResolved, String> {
     let input = opt_str_arg(args, &["input", "path", "file", "code", "script"])?
         .ok_or_else(|| "missing 'input' string".to_string())?;
-    let printer_id = opt_str_arg(args, &["printer", "printer_id", "profile"])?.unwrap_or(DEFAULT_PRINTER_ID);
+    let printer_id =
+        opt_str_arg(args, &["printer", "printer_id", "profile"])?.unwrap_or(DEFAULT_PRINTER_ID);
     let printer = get_printer(printer_id)
         .ok_or_else(|| PrintError::UnknownPrinter(printer_id.to_string()).to_string())?;
     let material = match opt_str_arg(args, &["material", "material_id", "filament"])? {
@@ -245,7 +246,10 @@ fn resolve_common(args: &Value, roots: &[PathBuf]) -> std::result::Result<Common
 }
 
 /// Refuse the whole call, before anything is read or written, if any output is outside the roots.
-fn check_out_paths(roots: &[PathBuf], paths: &[Option<&String>]) -> std::result::Result<(), String> {
+fn check_out_paths(
+    roots: &[PathBuf],
+    paths: &[Option<&String>],
+) -> std::result::Result<(), String> {
     for p in paths.iter().flatten() {
         sculta_core::fs_roots::check_inside_roots(roots, p, "output path")?;
     }
@@ -253,13 +257,15 @@ fn check_out_paths(roots: &[PathBuf], paths: &[Option<&String>]) -> std::result:
 }
 
 fn handle_print_check(args: &Value, roots: &[PathBuf]) -> std::result::Result<String, String> {
-    let heatmap_out = opt_nonempty_str_arg(args, &["heatmap_out"], "heatmap_out")?.map(str::to_string);
+    let heatmap_out =
+        opt_nonempty_str_arg(args, &["heatmap_out"], "heatmap_out")?.map(str::to_string);
     check_out_paths(roots, &[heatmap_out.as_ref()])?;
     let resolved = resolve_common(args, roots)?;
 
-    let report = resolved
-        .loaded_mm
-        .audit(resolved.printer, resolved.material, &DfmOptions::default());
+    let report =
+        resolved
+            .loaded_mm
+            .audit(resolved.printer, resolved.material, &DfmOptions::default());
 
     if let Some(ref hm_path) = heatmap_out {
         let png = resolved
@@ -280,8 +286,10 @@ fn handle_print_check(args: &Value, roots: &[PathBuf]) -> std::result::Result<St
 }
 
 fn handle_print_prep(args: &Value, roots: &[PathBuf]) -> std::result::Result<String, String> {
-    let out_path = opt_nonempty_str_arg(args, &["out", "output", "out_path"], "out")?.map(str::to_string);
-    let heatmap_out = opt_nonempty_str_arg(args, &["heatmap_out"], "heatmap_out")?.map(str::to_string);
+    let out_path =
+        opt_nonempty_str_arg(args, &["out", "output", "out_path"], "out")?.map(str::to_string);
+    let heatmap_out =
+        opt_nonempty_str_arg(args, &["heatmap_out"], "heatmap_out")?.map(str::to_string);
     check_out_paths(roots, &[out_path.as_ref(), heatmap_out.as_ref()])?;
     let resolved = resolve_common(args, roots)?;
 
@@ -485,20 +493,21 @@ pub fn handle_jsonrpc_value_with_roots(req: &Value, roots: &[PathBuf]) -> Option
                 None | Some(Value::Null) => json!({}),
                 Some(v) => v.clone(),
             };
-            let (is_err, text) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                handle_tool_call(name, &args, roots)
-            })) {
-                Ok(Ok(text)) => (false, text),
-                Ok(Err(e)) => (true, format!("ERR: {e}")),
-                Err(payload) => {
-                    let msg = payload
-                        .downcast_ref::<&str>()
-                        .copied()
-                        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
-                        .unwrap_or("internal panic");
-                    (true, format!("ERR: internal panic in tool '{name}': {msg}"))
-                }
-            };
+            let (is_err, text) =
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    handle_tool_call(name, &args, roots)
+                })) {
+                    Ok(Ok(text)) => (false, text),
+                    Ok(Err(e)) => (true, format!("ERR: {e}")),
+                    Err(payload) => {
+                        let msg = payload
+                            .downcast_ref::<&str>()
+                            .copied()
+                            .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+                            .unwrap_or("internal panic");
+                        (true, format!("ERR: internal panic in tool '{name}': {msg}"))
+                    }
+                };
             json!({
                 "jsonrpc": "2.0",
                 "id": id,

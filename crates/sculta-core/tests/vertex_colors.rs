@@ -9,7 +9,10 @@ use sculta_core::selector::FaceSelector;
 use sculta_core::{MeshInvariants, Scene};
 
 fn parse_glb_json(glb: &[u8]) -> serde_json::Value {
-    assert!(glb.len() >= 20 && &glb[0..4] == b"glTF", "invalid GLB header");
+    assert!(
+        glb.len() >= 20 && &glb[0..4] == b"glTF",
+        "invalid GLB header"
+    );
     let json_len = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
     let json_bytes = &glb[20..20 + json_len];
     serde_json::from_slice(json_bytes).expect("valid GLB JSON chunk")
@@ -78,7 +81,10 @@ fn vcolor_height_gradient_and_glb_color0_roundtrip() {
 
     // Roundtrip through GLB importer preserves Face::colors accurately.
     let imported = read_glb_bytes_with_opts(&glb, Some(true)).expect("read_glb_bytes");
-    assert!(imported.faces.iter().all(|f| f.colors.len() == f.verts.len()));
+    assert!(imported
+        .faces
+        .iter()
+        .all(|f| f.colors.len() == f.verts.len()));
     let mut rt_low = false;
     let mut rt_high = false;
     for f in &imported.faces {
@@ -127,7 +133,10 @@ fn vcolor_toon_steps_and_ao_directional_shading() {
         }
     }
     assert!(top_r > 0.85, "sunlit top should stay bright, got {top_r}");
-    assert!(bot_r < 0.25, "shadowed + AO underside should darken, got {bot_r}");
+    assert!(
+        bot_r < 0.25,
+        "shadowed + AO underside should darken, got {bot_r}"
+    );
 }
 
 #[test]
@@ -200,9 +209,44 @@ fn scene_glb_exports_color0_only_for_colored_parts() {
 #[test]
 fn vcolor_validation_errors() {
     let cube = make_box(1.0, 1.0, 1.0, 1);
-    assert!(op_vcolor(&cube, &VColorParams { axis: 3, ..Default::default() }).is_err());
-    assert!(op_vcolor(&cube, &VColorParams { steps: 1, ..Default::default() }).is_err());
-    assert!(op_vcolor(&cube, &VColorParams { ambient: 1.5, ..Default::default() }).is_err());
-    assert!(op_vcolor(&cube, &VColorParams { ao: -0.1, ..Default::default() }).is_err());
-    assert!(op_vcolor(&cube, &VColorParams { sun: Some(Vec3::ZERO), ..Default::default() }).is_err());
+    assert!(op_vcolor(
+        &cube,
+        &VColorParams {
+            axis: 3,
+            ..Default::default()
+        }
+    )
+    .is_err());
+    assert!(op_vcolor(
+        &cube,
+        &VColorParams {
+            steps: 1,
+            ..Default::default()
+        }
+    )
+    .is_err());
+    assert!(op_vcolor(
+        &cube,
+        &VColorParams {
+            ambient: 1.5,
+            ..Default::default()
+        }
+    )
+    .is_err());
+    assert!(op_vcolor(
+        &cube,
+        &VColorParams {
+            ao: -0.1,
+            ..Default::default()
+        }
+    )
+    .is_err());
+    assert!(op_vcolor(
+        &cube,
+        &VColorParams {
+            sun: Some(Vec3::ZERO),
+            ..Default::default()
+        }
+    )
+    .is_err());
 }

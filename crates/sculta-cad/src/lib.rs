@@ -10,8 +10,8 @@ pub mod spatial;
 pub mod step_import;
 
 pub use cnc_dfm::{
-    audit_cnc_mesh, audit_cnc_scene, CncCheck, CncCheckStatus, CncMachine, CncMaterial,
-    CncOptions, CncReport,
+    audit_cnc_mesh, audit_cnc_scene, CncCheck, CncCheckStatus, CncMachine, CncMaterial, CncOptions,
+    CncReport,
 };
 pub use fits::{
     compute_iso_fit, list_metric_fasteners, lookup_metric_fastener, FitClass, IsoFitResult,
@@ -165,12 +165,7 @@ fn eval_sculta_scene(script: &str, roots: &[PathBuf]) -> Result<LoadedCadInput> 
 
 /// Export a [`Scene`] to `.glb`, `.step`/`.stp`, `.3mf`, `.stl`, `.obj`, `.svg`, or `.png`.
 /// Returns the number of bytes written.
-pub fn export_scene_to_path(
-    scene: &Scene,
-    out: &Path,
-    view: &str,
-    size: usize,
-) -> Result<usize> {
+pub fn export_scene_to_path(scene: &Scene, out: &Path, view: &str, size: usize) -> Result<usize> {
     let ext = out
         .extension()
         .and_then(|e| e.to_str())

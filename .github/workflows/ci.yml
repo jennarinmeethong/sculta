@@ -28,6 +28,17 @@ jobs:
           -p sculta-core -p sculta-lang -p sculta-cli -p sculta-mcp -p sculta-server -p sculta-print
           -- --skip test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans
 
+  rust-fmt:
+    name: Rust formatting gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting (cargo fmt --all --check)
+        run: cargo fmt --all --check
+
   wasm-npm-smoke:
     name: WASM & npm smoke
     runs-on: ubuntu-latest

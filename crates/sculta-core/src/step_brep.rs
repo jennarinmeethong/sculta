@@ -156,7 +156,10 @@ impl<'a> StepWriter<'a> {
             } => {
                 let ax = self.axis2(origin, axis, ref_dir);
                 let id = self.alloc();
-                let _ = writeln!(self.out, "#{id}=CYLINDRICAL_SURFACE('',#{ax},{radius:.10});");
+                let _ = writeln!(
+                    self.out,
+                    "#{id}=CYLINDRICAL_SURFACE('',#{ax},{radius:.10});"
+                );
                 id
             }
             AnalyticSurface::Cone {
@@ -318,7 +321,11 @@ impl<'a> StepWriter<'a> {
 
 #[inline]
 fn clean_zero(x: f64) -> f64 {
-    if x.abs() < 1e-13 { 0.0 } else { x }
+    if x.abs() < 1e-13 {
+        0.0
+    } else {
+        x
+    }
 }
 
 fn step_escape_str(s: &str) -> String {
@@ -896,7 +903,8 @@ pub(crate) fn append_analytic_step_solid(
         out: &mut stage,
         next_id: &mut stage_id,
     };
-    let mut vert_step_ids: HashMap<usize, (usize, usize)> = HashMap::with_capacity(snapped_vert.len());
+    let mut vert_step_ids: HashMap<usize, (usize, usize)> =
+        HashMap::with_capacity(snapped_vert.len());
     let mut sorted_bverts: Vec<usize> = snapped_vert.keys().copied().collect();
     sorted_bverts.sort_unstable();
     for vi in sorted_bverts {
@@ -1317,14 +1325,16 @@ fn lift_edge_curve(
 
     // 2. Closed-form analytic intersection (LINE / CIRCLE / ELLIPSE) for Plane∩Quadric,
     //    equal-radius intersecting cylinders, and coaxial quadric pairs.
-    if let Some(curve_id) = try_closed_form_curve(w, sa, sb, &poly, is_closed, cp_start, curve_tol) {
+    if let Some(curve_id) = try_closed_form_curve(w, sa, sb, &poly, is_closed, cp_start, curve_tol)
+    {
         return Some(curve_id);
     }
 
     // 2b. Tangent/ruling straight-line intersection between curved surfaces -> exact LINE.
     if !is_closed && is_polyline_collinear(&poly, curve_tol) {
         let mid = (p_start + p_end) * 0.5;
-        if sa.signed_distance(mid).abs() <= curve_tol && sb.signed_distance(mid).abs() <= curve_tol {
+        if sa.signed_distance(mid).abs() <= curve_tol && sb.signed_distance(mid).abs() <= curve_tol
+        {
             return Some(w.line_curve(cp_start, p_start, p_end));
         }
     }
@@ -1374,7 +1384,11 @@ fn orient_ccw_axis(center: Vec3, axis: Vec3, poly: &[Vec3]) -> Vec3 {
         let r1 = seg[1] - center;
         signed_sweep += r0.cross(r1).dot(a);
     }
-    if signed_sweep < 0.0 { -a } else { a }
+    if signed_sweep < 0.0 {
+        -a
+    } else {
+        a
+    }
 }
 
 /// Verify all points in `poly` lie on a circle `(center, axis, radius)` within `tol`.
@@ -1633,15 +1647,12 @@ fn try_closed_form_curve(
                     let semi_major = semi_minor / cos_ang;
                     let major_dir = pn.cross(minor_dir).normalized();
                     let axis = orient_ccw_axis(center, pn, poly);
-                    if verify_ellipse_poly(center, axis, major_dir, semi_major, semi_minor, poly, tol)
-                    {
-                        return Some(w.ellipse_curve(
-                            center,
-                            axis,
-                            major_dir,
-                            semi_major,
-                            semi_minor,
-                        ));
+                    if verify_ellipse_poly(
+                        center, axis, major_dir, semi_major, semi_minor, poly, tol,
+                    ) {
+                        return Some(
+                            w.ellipse_curve(center, axis, major_dir, semi_major, semi_minor),
+                        );
                     }
                 }
             }
@@ -1682,10 +1693,10 @@ fn try_closed_form_curve(
             // Exact coaxial circle solver (handles Cylinder∩Cone, Cylinder∩Sphere, Cone∩Sphere,
             // Cone∩Cone, Torus∩Cylinder, Torus∩Cone, Torus∩Sphere with zero chord bias).
             if let Some((ax, ax_orig)) = shared_revolution_axis(s0, s1, tol) {
-                let z_hint: f64 = poly.iter().map(|&p| (p - ax_orig).dot(ax)).sum::<f64>()
-                    / (poly.len() as f64);
-                let (z_exact, r_exact) =
-                    exact_coaxial_circle(s0, s1, ax, ax_orig, z_hint).unwrap_or_else(|| {
+                let z_hint: f64 =
+                    poly.iter().map(|&p| (p - ax_orig).dot(ax)).sum::<f64>() / (poly.len() as f64);
+                let (z_exact, r_exact) = exact_coaxial_circle(s0, s1, ax, ax_orig, z_hint)
+                    .unwrap_or_else(|| {
                         let c = ax_orig + ax * z_hint;
                         let r_mean = poly
                             .iter()
@@ -1811,8 +1822,18 @@ fn exact_coaxial_circle(
             let r = ra0 + sa_sl * z;
             (r > 1e-9).then_some((z, r))
         }
-        (AnalyticSurface::Cylinder { radius: cr, .. }, AnalyticSurface::Sphere { center, radius: sr, .. })
-        | (AnalyticSurface::Sphere { center, radius: sr, .. }, AnalyticSurface::Cylinder { radius: cr, .. }) => {
+        (
+            AnalyticSurface::Cylinder { radius: cr, .. },
+            AnalyticSurface::Sphere {
+                center, radius: sr, ..
+            },
+        )
+        | (
+            AnalyticSurface::Sphere {
+                center, radius: sr, ..
+            },
+            AnalyticSurface::Cylinder { radius: cr, .. },
+        ) => {
             let dz2 = sr * sr - cr * cr;
             if dz2 < -1e-12 {
                 return None;
@@ -1821,8 +1842,18 @@ fn exact_coaxial_circle(
             let zc = (center - ax_orig).dot(ax);
             pick_nearest(&[(zc + dz, cr), (zc - dz, cr)])
         }
-        (AnalyticSurface::Cone { .. }, AnalyticSurface::Sphere { center, radius: sr, .. })
-        | (AnalyticSurface::Sphere { center, radius: sr, .. }, AnalyticSurface::Cone { .. }) => {
+        (
+            AnalyticSurface::Cone { .. },
+            AnalyticSurface::Sphere {
+                center, radius: sr, ..
+            },
+        )
+        | (
+            AnalyticSurface::Sphere {
+                center, radius: sr, ..
+            },
+            AnalyticSurface::Cone { .. },
+        ) => {
             // (r0 + s*z)^2 + (z - zc)^2 = sr^2
             let (r0, sl) = cone_linear(sa).or_else(|| cone_linear(sb))?;
             let zc = (center - ax_orig).dot(ax);
@@ -1905,7 +1936,10 @@ fn lift_implicit_hermite_bspline(
     }
     if is_closed {
         if let Some(&first) = pts.first() {
-            if pts.last().is_none_or(|&last| (last - first).len() > min_seg) {
+            if pts
+                .last()
+                .is_none_or(|&last| (last - first).len() > min_seg)
+            {
                 pts.push(first);
             } else if let Some(last_mut) = pts.last_mut() {
                 *last_mut = first;
@@ -2144,13 +2178,33 @@ fn emit_full_torus_solid(
     // oriented CCW around outward normal (du × dv -> +u then +v then -u then -v):
     let patches: [[(usize, bool); 4]; 4] = [
         // u in [0, pi], v in [0, pi] (top-front): v_o0 -> v_o1 -> v_i1 -> v_i0 -> v_o0
-        [(ec_o_pos, true), (ec_m1_top, true), (ec_i_pos, false), (ec_m0_top, false)],
+        [
+            (ec_o_pos, true),
+            (ec_m1_top, true),
+            (ec_i_pos, false),
+            (ec_m0_top, false),
+        ],
         // u in [pi, 2pi], v in [0, pi] (top-back): v_o1 -> v_o0 -> v_i0 -> v_i1 -> v_o1
-        [(ec_o_neg, true), (ec_m0_top, true), (ec_i_neg, false), (ec_m1_top, false)],
+        [
+            (ec_o_neg, true),
+            (ec_m0_top, true),
+            (ec_i_neg, false),
+            (ec_m1_top, false),
+        ],
         // u in [0, pi], v in [pi, 2pi] (bot-front): v_i0 -> v_i1 -> v_o1 -> v_o0 -> v_i0
-        [(ec_i_pos, true), (ec_m1_bot, true), (ec_o_pos, false), (ec_m0_bot, false)],
+        [
+            (ec_i_pos, true),
+            (ec_m1_bot, true),
+            (ec_o_pos, false),
+            (ec_m0_bot, false),
+        ],
         // u in [pi, 2pi], v in [pi, 2pi] (bot-back): v_i1 -> v_i0 -> v_o0 -> v_o1 -> v_i1
-        [(ec_i_neg, true), (ec_m0_bot, true), (ec_o_neg, false), (ec_m1_bot, false)],
+        [
+            (ec_i_neg, true),
+            (ec_m0_bot, true),
+            (ec_o_neg, false),
+            (ec_m1_bot, false),
+        ],
     ];
 
     let mut f_ids = Vec::with_capacity(4);

@@ -25,7 +25,12 @@ fn cli_no_fs_and_allow_import_dir_guard_load() {
             .stderr(Stdio::piped())
             .spawn()
             .expect("spawn sculta");
-        child.stdin.as_mut().unwrap().write_all(script.as_bytes()).unwrap();
+        child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(script.as_bytes())
+            .unwrap();
         child.wait_with_output().unwrap()
     };
 

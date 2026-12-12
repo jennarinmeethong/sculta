@@ -73,17 +73,35 @@ impl FaceSelector {
                 if let Some(t) = s.strip_prefix("tag:") {
                     Ok(Self::Tag(t.to_string()))
                 } else if let Some(rest) = s.strip_prefix("z>") {
-                    rest.trim().parse::<f64>().map(|val| Self::CoordGt { axis: 'z', val }).map_err(|e| e.to_string())
+                    rest.trim()
+                        .parse::<f64>()
+                        .map(|val| Self::CoordGt { axis: 'z', val })
+                        .map_err(|e| e.to_string())
                 } else if let Some(rest) = s.strip_prefix("z<") {
-                    rest.trim().parse::<f64>().map(|val| Self::CoordLt { axis: 'z', val }).map_err(|e| e.to_string())
+                    rest.trim()
+                        .parse::<f64>()
+                        .map(|val| Self::CoordLt { axis: 'z', val })
+                        .map_err(|e| e.to_string())
                 } else if let Some(rest) = s.strip_prefix("x>") {
-                    rest.trim().parse::<f64>().map(|val| Self::CoordGt { axis: 'x', val }).map_err(|e| e.to_string())
+                    rest.trim()
+                        .parse::<f64>()
+                        .map(|val| Self::CoordGt { axis: 'x', val })
+                        .map_err(|e| e.to_string())
                 } else if let Some(rest) = s.strip_prefix("x<") {
-                    rest.trim().parse::<f64>().map(|val| Self::CoordLt { axis: 'x', val }).map_err(|e| e.to_string())
+                    rest.trim()
+                        .parse::<f64>()
+                        .map(|val| Self::CoordLt { axis: 'x', val })
+                        .map_err(|e| e.to_string())
                 } else if let Some(rest) = s.strip_prefix("y>") {
-                    rest.trim().parse::<f64>().map(|val| Self::CoordGt { axis: 'y', val }).map_err(|e| e.to_string())
+                    rest.trim()
+                        .parse::<f64>()
+                        .map(|val| Self::CoordGt { axis: 'y', val })
+                        .map_err(|e| e.to_string())
                 } else if let Some(rest) = s.strip_prefix("y<") {
-                    rest.trim().parse::<f64>().map(|val| Self::CoordLt { axis: 'y', val }).map_err(|e| e.to_string())
+                    rest.trim()
+                        .parse::<f64>()
+                        .map(|val| Self::CoordLt { axis: 'y', val })
+                        .map_err(|e| e.to_string())
                 } else {
                     // Fallback: treat bare identifier as a semantic tag
                     Ok(Self::Tag(s.to_string()))
@@ -139,8 +157,12 @@ impl FaceSelector {
                     _ => c.z < *val,
                 }
             }
-            Self::And(a, b) => a.matches(mesh, fi, bmin, bmax, eps) && b.matches(mesh, fi, bmin, bmax, eps),
-            Self::Or(a, b) => a.matches(mesh, fi, bmin, bmax, eps) || b.matches(mesh, fi, bmin, bmax, eps),
+            Self::And(a, b) => {
+                a.matches(mesh, fi, bmin, bmax, eps) && b.matches(mesh, fi, bmin, bmax, eps)
+            }
+            Self::Or(a, b) => {
+                a.matches(mesh, fi, bmin, bmax, eps) || b.matches(mesh, fi, bmin, bmax, eps)
+            }
             Self::Not(a) => !a.matches(mesh, fi, bmin, bmax, eps),
         }
     }
@@ -160,9 +182,13 @@ impl EdgeSelector {
             "boundary" => Ok(Self::Boundary),
             _ => {
                 if let Some(rest) = s.strip_prefix("sharp:") {
-                    rest.parse::<f64>().map(|min_deg| Self::Sharp { min_deg }).map_err(|e| e.to_string())
+                    rest.parse::<f64>()
+                        .map(|min_deg| Self::Sharp { min_deg })
+                        .map_err(|e| e.to_string())
                 } else if let Some(rest) = s.strip_prefix("dihedral>") {
-                    rest.parse::<f64>().map(|min_deg| Self::Sharp { min_deg }).map_err(|e| e.to_string())
+                    rest.parse::<f64>()
+                        .map(|min_deg| Self::Sharp { min_deg })
+                        .map_err(|e| e.to_string())
                 } else {
                     Err(format!("unknown edge selector '{s}' (valid: all, vertical, horizontal, top_rim, bottom_rim, outer_rim, sharp, sharp:<deg>, boundary)"))
                 }
@@ -246,12 +272,16 @@ impl EdgeSelector {
                 }
             }
             Self::Boundary => faces.len() == 1,
-            Self::OnFaces(fs) => {
-                faces.iter().any(|&fi| fs.matches(mesh, fi, bmin, bmax, 1e-4))
-            }
+            Self::OnFaces(fs) => faces
+                .iter()
+                .any(|&fi| fs.matches(mesh, fi, bmin, bmax, 1e-4)),
             Self::Between(a, b) => {
-                faces.iter().any(|&fi| a.matches(mesh, fi, bmin, bmax, 1e-4))
-                    && faces.iter().any(|&fi| b.matches(mesh, fi, bmin, bmax, 1e-4))
+                faces
+                    .iter()
+                    .any(|&fi| a.matches(mesh, fi, bmin, bmax, 1e-4))
+                    && faces
+                        .iter()
+                        .any(|&fi| b.matches(mesh, fi, bmin, bmax, 1e-4))
             }
             Self::And(a, b) => {
                 a.matches(mesh, u, v, faces, bmin, bmax, eps)

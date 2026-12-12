@@ -70,8 +70,8 @@ pub(crate) fn resolve_input_unit(
     source_unit: Option<Unit>,
     aabb: &Aabb,
 ) -> Result<UnitScale, PrintError> {
-    let is_empty_sentinel = aabb.min == Vec3::splat(f64::INFINITY)
-        && aabb.max == Vec3::splat(f64::NEG_INFINITY);
+    let is_empty_sentinel =
+        aabb.min == Vec3::splat(f64::INFINITY) && aabb.max == Vec3::splat(f64::NEG_INFINITY);
     if !is_empty_sentinel && (!aabb.min.is_finite() || !aabb.max.is_finite()) {
         return Err(PrintError::InvalidMesh(
             "mesh AABB contains non-finite coordinates".into(),
@@ -88,15 +88,15 @@ pub(crate) fn resolve_input_unit(
                 "scale must be finite and > 0, got {scale}"
             )));
         }
-        if !is_empty_sentinel && (!(aabb.min * scale).is_finite() || !(aabb.max * scale).is_finite()) {
+        if !is_empty_sentinel
+            && (!(aabb.min * scale).is_finite() || !(aabb.max * scale).is_finite())
+        {
             return Err(PrintError::InvalidMesh(
                 "mesh coordinates overflow finite f64 range when scaled to mm".into(),
             ));
         }
         if mode != UnitMode::Auto {
-            warnings.push(format!(
-                "explicit --scale={scale} overrides --unit {mode}"
-            ));
+            warnings.push(format!("explicit --scale={scale} overrides --unit {mode}"));
         }
         return Ok(UnitScale {
             source_unit: "custom".into(),
@@ -200,7 +200,10 @@ mod tests {
         assert_eq!(UnitMode::parse("M").unwrap(), UnitMode::Meters);
         assert_eq!(UnitMode::parse("meters").unwrap(), UnitMode::Meters);
         assert_eq!(UnitMode::parse("mm").unwrap(), UnitMode::Millimeters);
-        assert_eq!(UnitMode::parse("millimeter").unwrap(), UnitMode::Millimeters);
+        assert_eq!(
+            UnitMode::parse("millimeter").unwrap(),
+            UnitMode::Millimeters
+        );
         assert!(UnitMode::parse("inch").is_err());
         assert_eq!(UnitMode::Auto.to_string(), "auto");
         assert_eq!(UnitMode::Meters.to_string(), "m");

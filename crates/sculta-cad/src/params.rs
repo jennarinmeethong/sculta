@@ -95,7 +95,9 @@ pub fn extract_params(script: &str) -> ParamSchema {
             continue;
         }
 
-        let ann = comment_part.map(parse_comment_annotation).unwrap_or_default();
+        let ann = comment_part
+            .map(parse_comment_annotation)
+            .unwrap_or_default();
         let (min, max, step) = match (ann.min, ann.max) {
             (Some(lo), Some(hi)) => (Some(lo), Some(hi), ann.step),
             (lo, hi) => {
@@ -253,10 +255,7 @@ pub struct ParamDelta {
     pub delta: f64,
 }
 
-pub fn diff_params(
-    baseline: &ParamSchema,
-    overrides: &BTreeMap<String, f64>,
-) -> Vec<ParamDelta> {
+pub fn diff_params(baseline: &ParamSchema, overrides: &BTreeMap<String, f64>) -> Vec<ParamDelta> {
     let mut out = Vec::new();
     for p in &baseline.params {
         if let Some(&cur) = overrides.get(&p.name) {
@@ -374,7 +373,13 @@ fn infer_default_range(v: f64) -> (f64, f64, f64) {
         } else {
             ((v * 3.0) * 10.0).round() / 10.0
         };
-        let step = if is_int { 1.0 } else if v >= 10.0 { 0.5 } else { 0.1 };
+        let step = if is_int {
+            1.0
+        } else if v >= 10.0 {
+            0.5
+        } else {
+            0.1
+        };
         (lo, hi, step)
     } else if v < 0.0 {
         let span = v.abs().max(1.0);

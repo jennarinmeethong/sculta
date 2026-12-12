@@ -94,7 +94,9 @@ fn split_connected_components(faces: &[usize], face_nbrs: &[Vec<usize>]) -> Vec<
     let mut comps = Vec::new();
     let mut q = VecDeque::new();
     for &start in faces {
-        if !seen.insert(start) { continue; }
+        if !seen.insert(start) {
+            continue;
+        }
         q.push_back(start);
         let mut comp = Vec::new();
         while let Some(fi) = q.pop_front() {
@@ -149,7 +151,11 @@ fn segment_charts(
         while let Some(fi) = q.pop_front() {
             chart.push(fi);
             avg_n += face_n[fi] * face_a[fi].max(1e-12);
-            let cur_n = if avg_n.len_sq() > 1e-18 { avg_n.normalized() } else { seed_n };
+            let cur_n = if avg_n.len_sq() > 1e-18 {
+                avg_n.normalized()
+            } else {
+                seed_n
+            };
             for &nb in &face_nbrs[fi] {
                 if face_chart[nb] != usize::MAX {
                     continue;
@@ -320,7 +326,7 @@ fn count_bad_uv_tris(
             uv_area_abs += 0.5
                 * ((uvs[b][0] - uvs[a][0]) * (uvs[c][1] - uvs[a][1])
                     - (uvs[c][0] - uvs[a][0]) * (uvs[b][1] - uvs[a][1]))
-                .abs();
+                    .abs();
         }
     }
     let scale_sq = if uv_area_abs > 1e-18 && area_3d > 1e-18 {
@@ -385,10 +391,18 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
     }
 
     let n_verts = local_to_global.len();
-    let n_dir = if avg_n.len_sq() > 1e-18 { avg_n.normalized() } else { Vec3::Z };
+    let n_dir = if avg_n.len_sq() > 1e-18 {
+        avg_n.normalized()
+    } else {
+        Vec3::Z
+    };
 
     // Build orthonormal tangent basis (t1, t2) orthogonal to avg_n
-    let up = if n_dir.z.abs() < 0.9 { Vec3::Z } else { Vec3::X };
+    let up = if n_dir.z.abs() < 0.9 {
+        Vec3::Z
+    } else {
+        Vec3::X
+    };
     let t1 = up.cross(n_dir).normalized();
     let t2 = n_dir.cross(t1).normalized();
 
@@ -503,10 +517,14 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
                 let e1 = p1 - p0;
                 let e2 = p2 - p0;
                 let l1_sq = e1.len_sq();
-                if l1_sq < 1e-24 { continue; }
+                if l1_sq < 1e-24 {
+                    continue;
+                }
                 let n_tri = e1.cross(e2);
                 let area2_sq = n_tri.len_sq();
-                if area2_sq < 1e-24 { continue; }
+                if area2_sq < 1e-24 {
+                    continue;
+                }
 
                 // Scalar triple product identity: y2 = e2 · ((n_tri/area2) × (e1/l1)) = area2 / l1 > 0,
                 // so x1 * y2 = area2 > 0, sgn = +1, denom = area2, and gx = [-1/l1, 1/l1, 0].
@@ -537,8 +555,14 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
                             rhs -= cu * pin_vals[vi][0] + cv * pin_vals[vi][1];
                         } else {
                             let fi = free_map[vi];
-                            if cu.abs() > 1e-14 { terms[n_terms] = (2 * fi, cu); n_terms += 1; }
-                            if cv.abs() > 1e-14 { terms[n_terms] = (2 * fi + 1, cv); n_terms += 1; }
+                            if cu.abs() > 1e-14 {
+                                terms[n_terms] = (2 * fi, cu);
+                                n_terms += 1;
+                            }
+                            if cv.abs() > 1e-14 {
+                                terms[n_terms] = (2 * fi + 1, cv);
+                                n_terms += 1;
+                            }
                         }
                     }
                     for &(ra, va) in &terms[..n_terms] {
@@ -604,10 +628,14 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
             let max_iters = (nf_dof * 3).clamp(80, 480);
 
             for _ in 0..max_iters {
-                if rz.abs() <= rz_tol { break; }
+                if rz.abs() <= rz_tol {
+                    break;
+                }
                 matvec_into(&p, &mut ap);
                 let pap: f64 = p.iter().zip(ap.iter()).map(|(a, b)| a * b).sum();
-                if pap.abs() < 1e-22 { break; }
+                if pap.abs() < 1e-22 {
+                    break;
+                }
                 let alpha = rz / pap;
                 for i in 0..nf_dof {
                     x[i] += alpha * p[i];
@@ -644,7 +672,9 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
                     uv_area += 0.5 * ((u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0));
                 }
                 if uv_area < 0.0 {
-                    for uv in &mut solved_uvs { uv[0] = -uv[0]; }
+                    for uv in &mut solved_uvs {
+                        uv[0] = -uv[0];
+                    }
                 }
                 if uv_area.abs() > 1e-12 {
                     let (lscm_bad, _) =
@@ -691,14 +721,18 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
     if pts.len() >= 3 {
         let mut lower = Vec::new();
         for &p in &pts {
-            while lower.len() >= 2 && cross2(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
+            while lower.len() >= 2
+                && cross2(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0
+            {
                 lower.pop();
             }
             lower.push(p);
         }
         let mut upper = Vec::new();
         for &p in pts.iter().rev() {
-            while upper.len() >= 2 && cross2(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
+            while upper.len() >= 2
+                && cross2(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0
+            {
                 upper.pop();
             }
             upper.push(p);
@@ -719,7 +753,9 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
             let dx = b[0] - a[0];
             let dy = b[1] - a[1];
             let len_sq = dx * dx + dy * dy;
-            if len_sq < 1e-18 { continue; }
+            if len_sq < 1e-18 {
+                continue;
+            }
             let inv_l = 1.0 / len_sq.sqrt();
             let c = dx * inv_l;
             let s = -dy * inv_l;
@@ -728,8 +764,10 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
             for &[u, v] in test_pts {
                 let ru = u * c - v * s;
                 let rv = u * s + v * c;
-                min_u = min_u.min(ru); max_u = max_u.max(ru);
-                min_v = min_v.min(rv); max_v = max_v.max(rv);
+                min_u = min_u.min(ru);
+                max_u = max_u.max(ru);
+                min_v = min_v.min(rv);
+                max_v = max_v.max(rv);
             }
             let area = (max_u - min_u) * (max_v - min_v);
             if area < best_bb_area {
@@ -744,9 +782,12 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
     for uv in &mut uvs {
         let ru = uv[0] * c - uv[1] * s;
         let rv = uv[0] * s + uv[1] * c;
-        uv[0] = ru; uv[1] = rv;
-        min_u = min_u.min(ru); max_u = max_u.max(ru);
-        min_v = min_v.min(rv); max_v = max_v.max(rv);
+        uv[0] = ru;
+        uv[1] = rv;
+        min_u = min_u.min(ru);
+        max_u = max_u.max(ru);
+        min_v = min_v.min(rv);
+        max_v = max_v.max(rv);
     }
 
     // Normalize chart to uniform texel density: scale UV area to match 3D surface area!
@@ -755,8 +796,10 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
         let lv = &face_local_verts[idx];
         for [ca, cb, cc] in mesh.triangulate_face_corners(fi) {
             let (a, b, c) = (lv[ca], lv[cb], lv[cc]);
-            uv_area_abs += 0.5 * ((uvs[b][0] - uvs[a][0]) * (uvs[c][1] - uvs[a][1])
-                - (uvs[c][0] - uvs[a][0]) * (uvs[b][1] - uvs[a][1])).abs();
+            uv_area_abs += 0.5
+                * ((uvs[b][0] - uvs[a][0]) * (uvs[c][1] - uvs[a][1])
+                    - (uvs[c][0] - uvs[a][0]) * (uvs[b][1] - uvs[a][1]))
+                    .abs();
         }
     }
     let texel_scale = if uv_area_abs > 1e-12 && area_3d > 1e-12 {
@@ -801,7 +844,8 @@ fn chart_uv_distortion(
         let ua = uvs[i0];
         let ub = uvs[i1];
         let uc = uvs[i2];
-        let a2 = 0.5 * ((ub[0] - ua[0]) * (uc[1] - ua[1]) - (uc[0] - ua[0]) * (ub[1] - ua[1])).abs();
+        let a2 =
+            0.5 * ((ub[0] - ua[0]) * (uc[1] - ua[1]) - (uc[0] - ua[0]) * (ub[1] - ua[1])).abs();
         if a3 > 1e-12 && a2 > 1e-12 {
             let rho = (a2 / a3).sqrt();
             rho_sum += a3 * rho;
@@ -819,7 +863,11 @@ fn chart_uv_distortion(
             tri_cnt += 1;
         }
     }
-    let mean_str = if tri_cnt > 0 { str_sum / (tri_cnt as f64) } else { 1.0 };
+    let mean_str = if tri_cnt > 0 {
+        str_sum / (tri_cnt as f64)
+    } else {
+        1.0
+    };
     let cv = if w_sum > 1e-12 && rho_sum > 1e-12 {
         let m = rho_sum / w_sum;
         (rho_sq_sum / w_sum - m * m).max(0.0).sqrt() / m
@@ -992,7 +1040,12 @@ fn try_pack_single(
     bin: f64,
     pad: f64,
 ) -> Option<Vec<(f64, f64, bool)>> {
-    let mut free = vec![Rect { x: 0.0, y: 0.0, w: bin, h: bin }];
+    let mut free = vec![Rect {
+        x: 0.0,
+        y: 0.0,
+        w: bin,
+        h: bin,
+    }];
     let mut placed = vec![(0.0, 0.0, false); sizes.len()];
     let mut used: Vec<Rect> = if matches!(heur, PackHeuristic::Cp) {
         Vec::with_capacity(sizes.len())
@@ -1011,22 +1064,43 @@ fn try_pack_single(
             for &(cand_w, cand_h, rot) in &[(rw, rh, false), (rh, rw, true)] {
                 if cand_w <= fr.w + 1e-9 && cand_h <= fr.h + 1e-9 {
                     let (p1, p2) = match heur {
-                        PackHeuristic::Bssf => ((fr.w - cand_w).min(fr.h - cand_h), (fr.w - cand_w).max(fr.h - cand_h)),
-                        PackHeuristic::Blsf => ((fr.w - cand_w).max(fr.h - cand_h), (fr.w - cand_w).min(fr.h - cand_h)),
-                        PackHeuristic::Baf  => (fr.w * fr.h - cand_w * cand_h, (fr.w - cand_w).min(fr.h - cand_h)),
-                        PackHeuristic::Bl   => (fr.y + cand_h, fr.x),
-                        PackHeuristic::Cp   => {
+                        PackHeuristic::Bssf => (
+                            (fr.w - cand_w).min(fr.h - cand_h),
+                            (fr.w - cand_w).max(fr.h - cand_h),
+                        ),
+                        PackHeuristic::Blsf => (
+                            (fr.w - cand_w).max(fr.h - cand_h),
+                            (fr.w - cand_w).min(fr.h - cand_h),
+                        ),
+                        PackHeuristic::Baf => (
+                            fr.w * fr.h - cand_w * cand_h,
+                            (fr.w - cand_w).min(fr.h - cand_h),
+                        ),
+                        PackHeuristic::Bl => (fr.y + cand_h, fr.x),
+                        PackHeuristic::Cp => {
                             let mut contact = 0.0f64;
-                            if fr.x < 1e-6 || (fr.x + cand_w - bin).abs() < 1e-6 { contact += cand_h; }
-                            if fr.y < 1e-6 || (fr.y + cand_h - bin).abs() < 1e-6 { contact += cand_w; }
+                            if fr.x < 1e-6 || (fr.x + cand_w - bin).abs() < 1e-6 {
+                                contact += cand_h;
+                            }
+                            if fr.y < 1e-6 || (fr.y + cand_h - bin).abs() < 1e-6 {
+                                contact += cand_w;
+                            }
                             for u in &used {
-                                if (u.x - (fr.x + cand_w)).abs() < 1e-5 || (u.x + u.w - fr.x).abs() < 1e-5 {
+                                if (u.x - (fr.x + cand_w)).abs() < 1e-5
+                                    || (u.x + u.w - fr.x).abs() < 1e-5
+                                {
                                     let ov = (u.y + u.h).min(fr.y + cand_h) - u.y.max(fr.y);
-                                    if ov > 0.0 { contact += ov; }
+                                    if ov > 0.0 {
+                                        contact += ov;
+                                    }
                                 }
-                                if (u.y - (fr.y + cand_h)).abs() < 1e-5 || (u.y + u.h - fr.y).abs() < 1e-5 {
+                                if (u.y - (fr.y + cand_h)).abs() < 1e-5
+                                    || (u.y + u.h - fr.y).abs() < 1e-5
+                                {
                                     let ov = (u.x + u.w).min(fr.x + cand_w) - u.x.max(fr.x);
-                                    if ov > 0.0 { contact += ov; }
+                                    if ov > 0.0 {
+                                        contact += ov;
+                                    }
                                 }
                             }
                             (-contact, (fr.w - cand_w).min(fr.h - cand_h))
@@ -1044,36 +1118,70 @@ fn try_pack_single(
         let (px, py, pw, ph, rot) = best_pos?;
         placed[idx] = (px + pad * 0.5, py + pad * 0.5, rot);
         if matches!(heur, PackHeuristic::Cp) {
-            used.push(Rect { x: px, y: py, w: pw, h: ph });
+            used.push(Rect {
+                x: px,
+                y: py,
+                w: pw,
+                h: ph,
+            });
         }
 
         let mut next_free: Vec<Rect> = Vec::with_capacity(free.len() + 4);
         for fr in &free {
-            if px >= fr.x + fr.w - 1e-9 || px + pw <= fr.x + 1e-9 || py >= fr.y + fr.h - 1e-9 || py + ph <= fr.y + 1e-9 {
+            if px >= fr.x + fr.w - 1e-9
+                || px + pw <= fr.x + 1e-9
+                || py >= fr.y + fr.h - 1e-9
+                || py + ph <= fr.y + 1e-9
+            {
                 next_free.push(*fr);
                 continue;
             }
             if px > fr.x + 1e-9 {
-                next_free.push(Rect { x: fr.x, y: fr.y, w: px - fr.x, h: fr.h });
+                next_free.push(Rect {
+                    x: fr.x,
+                    y: fr.y,
+                    w: px - fr.x,
+                    h: fr.h,
+                });
             }
             if px + pw < fr.x + fr.w - 1e-9 {
-                next_free.push(Rect { x: px + pw, y: fr.y, w: (fr.x + fr.w) - (px + pw), h: fr.h });
+                next_free.push(Rect {
+                    x: px + pw,
+                    y: fr.y,
+                    w: (fr.x + fr.w) - (px + pw),
+                    h: fr.h,
+                });
             }
             if py > fr.y + 1e-9 {
-                next_free.push(Rect { x: fr.x, y: fr.y, w: fr.w, h: py - fr.y });
+                next_free.push(Rect {
+                    x: fr.x,
+                    y: fr.y,
+                    w: fr.w,
+                    h: py - fr.y,
+                });
             }
             if py + ph < fr.y + fr.h - 1e-9 {
-                next_free.push(Rect { x: fr.x, y: py + ph, w: fr.w, h: (fr.y + fr.h) - (py + ph) });
+                next_free.push(Rect {
+                    x: fr.x,
+                    y: py + ph,
+                    w: fr.w,
+                    h: (fr.y + fr.h) - (py + ph),
+                });
             }
         }
         let mut pruned: Vec<Rect> = Vec::with_capacity(next_free.len());
         for i in 0..next_free.len() {
             let a = next_free[i];
-            if a.w < 1e-6 || a.h < 1e-6 { continue; }
+            if a.w < 1e-6 || a.h < 1e-6 {
+                continue;
+            }
             let mut contained = false;
             for (j, &b) in next_free.iter().enumerate() {
-                if i == j { continue; }
-                if a.x >= b.x - 1e-9 && a.y >= b.y - 1e-9
+                if i == j {
+                    continue;
+                }
+                if a.x >= b.x - 1e-9
+                    && a.y >= b.y - 1e-9
                     && a.x + a.w <= b.x + b.w + 1e-9
                     && a.y + a.h <= b.y + b.h + 1e-9
                 {
@@ -1092,11 +1200,19 @@ fn try_pack_single(
 
 /// Multi-strategy MaxRects packer: tries the policy's predicted `(sort, heuristic)` first,
 /// then falls back across 6 sort orders × 4 fast heuristics + ContactPoint + 2-opt swaps.
-fn try_pack_maxrects(sizes: &[(f64, f64)], bin: f64, pad: f64, policy: &UvPolicy) -> Option<Vec<(f64, f64, bool)>> {
+fn try_pack_maxrects(
+    sizes: &[(f64, f64)],
+    bin: f64,
+    pad: f64,
+    policy: &UvPolicy,
+) -> Option<Vec<(f64, f64, bool)>> {
     let n = sizes.len();
     let mut ord_max: Vec<usize> = (0..n).collect();
     ord_max.sort_by(|&a, &b| {
-        sizes[b].0.max(sizes[b].1).total_cmp(&sizes[a].0.max(sizes[a].1))
+        sizes[b]
+            .0
+            .max(sizes[b].1)
+            .total_cmp(&sizes[a].0.max(sizes[a].1))
             .then_with(|| (sizes[b].0 * sizes[b].1).total_cmp(&(sizes[a].0 * sizes[a].1)))
     });
     let mut ord_area: Vec<usize> = (0..n).collect();
@@ -1106,7 +1222,9 @@ fn try_pack_maxrects(sizes: &[(f64, f64)], bin: f64, pad: f64, policy: &UvPolicy
 
     let mut ord_diff: Vec<usize> = (0..n).collect();
     ord_diff.sort_by(|&a, &b| {
-        (sizes[b].0 - sizes[b].1).abs().total_cmp(&(sizes[a].0 - sizes[a].1).abs())
+        (sizes[b].0 - sizes[b].1)
+            .abs()
+            .total_cmp(&(sizes[a].0 - sizes[a].1).abs())
             .then_with(|| (sizes[b].0 * sizes[b].1).total_cmp(&(sizes[a].0 * sizes[a].1)))
     });
     let mut ord_min: Vec<usize> = (0..n).collect();
@@ -1126,10 +1244,13 @@ fn try_pack_maxrects(sizes: &[(f64, f64)], bin: f64, pad: f64, policy: &UvPolicy
     ord_ratio.sort_by(|&a, &b| {
         let ra = sizes[a].0.max(sizes[a].1) / sizes[a].0.min(sizes[a].1).max(1e-6);
         let rb = sizes[b].0.max(sizes[b].1) / sizes[b].0.min(sizes[b].1).max(1e-6);
-        rb.total_cmp(&ra).then_with(|| (sizes[b].0 * sizes[b].1).total_cmp(&(sizes[a].0 * sizes[a].1)))
+        rb.total_cmp(&ra)
+            .then_with(|| (sizes[b].0 * sizes[b].1).total_cmp(&(sizes[a].0 * sizes[a].1)))
     });
 
-    let all_ords = [&ord_max, &ord_area, &ord_perim, &ord_diff, &ord_min, &ord_ratio];
+    let all_ords = [
+        &ord_max, &ord_area, &ord_perim, &ord_diff, &ord_min, &ord_ratio,
+    ];
     let p_sort = (policy.primary_sort as usize).min(all_ords.len() - 1);
     let p_heur = match policy.primary_heur {
         0 => PackHeuristic::Bssf,
@@ -1164,7 +1285,11 @@ fn try_pack_maxrects(sizes: &[(f64, f64)], bin: f64, pad: f64, policy: &UvPolicy
         }
     }
     if n <= 36 {
-        for &(oi, ord) in &[(1usize, &ord_area), (0usize, &ord_max), (2usize, &ord_perim)] {
+        for &(oi, ord) in &[
+            (1usize, &ord_area),
+            (0usize, &ord_max),
+            (2usize, &ord_perim),
+        ] {
             if oi == p_sort && matches!(p_heur, PackHeuristic::Cp) {
                 continue;
             }
@@ -1179,11 +1304,17 @@ fn try_pack_maxrects(sizes: &[(f64, f64)], bin: f64, pad: f64, policy: &UvPolicy
         let mut ord = ord_area.clone();
         let mut seed: u64 = 0x9E37_79B9_7F4A_7C15 ^ (n as u64);
         for _ in 0..perm_trials {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let i = ((seed >> 33) as usize) % n;
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let j = ((seed >> 33) as usize) % n;
-            if i == j { continue; }
+            if i == j {
+                continue;
+            }
             ord.swap(i, j);
             if let Some(p) = try_pack_single(sizes, &ord, PackHeuristic::Bssf, bin, pad) {
                 return Some(p);
@@ -1221,8 +1352,18 @@ pub struct SplitOracleGroup {
 const CUT_AXES: [(f64, f64, f64, f64); 4] = [
     (1.0, 0.0, 0.0, 1.0),
     (0.0, 1.0, -1.0, 0.0),
-    (std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2),
-    (std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2),
+    (
+        std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+        -std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ),
+    (
+        std::f64::consts::FRAC_1_SQRT_2,
+        -std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ),
 ];
 
 /// Extract cheap O(F_chart) 2D features for up to 28 candidate cuts (`U / V / +45° / -45° × 7 fracs`)
@@ -1303,8 +1444,18 @@ fn generate_cut_candidates(
             let mut slab_area = 0.0f64;
             let mut cross_cnt = 0usize;
 
-            let (mut l_pmn, mut l_pmx, mut l_qmn, mut l_qmx) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
-            let (mut r_pmn, mut r_pmx, mut r_qmn, mut r_qmx) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+            let (mut l_pmn, mut l_pmx, mut l_qmn, mut l_qmx) = (
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            );
+            let (mut r_pmn, mut r_pmx, mut r_qmn, mut r_qmx) = (
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            );
             let (mut c_qmn, mut c_qmx) = (f64::INFINITY, f64::NEG_INFINITY);
 
             for lfi in 0..nf {
@@ -1445,7 +1596,14 @@ pub fn collect_split_oracle_groups(
     let mut clone = mesh.clone();
     let prep = UvMeshPrep::new(&clone);
     let mut groups = Vec::new();
-    let _ = unwrap_lscm_inner(&mut clone, &prep, angle_deg, margin, policy, Some(&mut groups));
+    let _ = unwrap_lscm_inner(
+        &mut clone,
+        &prep,
+        angle_deg,
+        margin,
+        policy,
+        Some(&mut groups),
+    );
     groups
 }
 
@@ -1457,13 +1615,20 @@ fn unwrap_lscm_inner(
     policy: UvPolicy,
     mut oracle_out: Option<&mut Vec<SplitOracleGroup>>,
 ) -> Result<UvStats, String> {
-    let chart_face_lists = segment_charts(mesh, prep, angle_deg, policy.seed_dot_min, policy.absorb_small);
+    let chart_face_lists = segment_charts(
+        mesh,
+        prep,
+        angle_deg,
+        policy.seed_dot_min,
+        policy.absorb_small,
+    );
     let face_nbrs = &prep.face_nbrs;
     let total_mesh_area = prep.total_area;
 
     // Pass 1: Zero-inversion repair + recursive concave/hollow chart bisection.
     let mut charts: Vec<Chart> = Vec::with_capacity(chart_face_lists.len() + 16);
-    let mut pending: VecDeque<(Vec<usize>, usize)> = chart_face_lists.into_iter().map(|fl| (fl, 0)).collect();
+    let mut pending: VecDeque<(Vec<usize>, usize)> =
+        chart_face_lists.into_iter().map(|fl| (fl, 0)).collect();
     let split_fill_thresh: f64 = policy.split_fill_thresh;
     let split_min_faces: usize = policy.split_min_faces;
     let split_gain_ratio: f64 = policy.split_gain_ratio;
@@ -1560,13 +1725,29 @@ fn unwrap_lscm_inner(
         let area3: f64 = ch.faces.iter().map(|&fi| prep.face_a[fi]).sum();
         let fill = area3 / ch_bb;
         let waste_significant = (ch_bb - area3) > waste_frac * total_mesh_area.max(1e-6);
-        if depth < split_max_depth && fl.len() >= split_min_faces && fill < split_fill_thresh && waste_significant {
+        if depth < split_max_depth
+            && fl.len() >= split_min_faces
+            && fill < split_fill_thresh
+            && waste_significant
+        {
             let mut best_children: Option<(f64, Vec<Vec<usize>>)> = None;
             let split_pad_weight: f64 = 0.0050;
-            let mut cands = generate_cut_candidates(&ch, &prep.face_a, ch_bb, area3, fill, depth, min_child_faces);
+            let mut cands = generate_cut_candidates(
+                &ch,
+                &prep.face_a,
+                ch_bb,
+                area3,
+                fill,
+                depth,
+                min_child_faces,
+            );
             cands.sort_by_key(|a| std::cmp::Reverse(a.score));
 
-            let eval_limit = if oracle_out.is_some() { cands.len() } else { cands.len().min(3) };
+            let eval_limit = if oracle_out.is_some() {
+                cands.len()
+            } else {
+                cands.len().min(3)
+            };
             let mut oracle_cands = if oracle_out.is_some() {
                 Vec::with_capacity(eval_limit)
             } else {
@@ -1757,13 +1938,20 @@ fn unwrap_lscm_inner(
         if let Some(p) = try_pack_maxrects(&sizes, mid + pad, pad, &policy) {
             // Verify all placed islands fit within [0, mid] after removing outer half-pad
             let ok = p.iter().enumerate().all(|(i, &(x, y, rot))| {
-                let (w, h) = if rot { (sizes[i].1, sizes[i].0) } else { sizes[i] };
+                let (w, h) = if rot {
+                    (sizes[i].1, sizes[i].0)
+                } else {
+                    sizes[i]
+                };
                 let nx = x - pad * 0.5;
                 let ny = y - pad * 0.5;
                 nx >= -1e-9 && ny >= -1e-9 && nx + w <= mid + 1e-6 && ny + h <= mid + 1e-6
             });
             if ok {
-                mr_pack = p.into_iter().map(|(x, y, rot)| ((x - pad * 0.5).max(0.0), (y - pad * 0.5).max(0.0), rot)).collect();
+                mr_pack = p
+                    .into_iter()
+                    .map(|(x, y, rot)| ((x - pad * 0.5).max(0.0), (y - pad * 0.5).max(0.0), rot))
+                    .collect();
                 best_bin = mid;
                 hi = mid;
             } else {
@@ -1810,8 +1998,9 @@ fn unwrap_lscm_inner(
                 let ua = face_uvs[ca];
                 let ub = face_uvs[cb];
                 let uc = face_uvs[cc];
-                let signed_a = 0.5 * ((ub[0] - ua[0]) as f64 * (uc[1] - ua[1]) as f64
-                    - (uc[0] - ua[0]) as f64 * (ub[1] - ua[1]) as f64);
+                let signed_a = 0.5
+                    * ((ub[0] - ua[0]) as f64 * (uc[1] - ua[1]) as f64
+                        - (uc[0] - ua[0]) as f64 * (ub[1] - ua[1]) as f64);
                 if signed_a < -1e-10 {
                     inverted_tris += 1;
                 }
@@ -1856,7 +2045,11 @@ fn unwrap_lscm_inner(
     Ok(UvStats {
         charts: charts.len(),
         utilization: total_uv_area.clamp(0.0, 1.0),
-        mean_stretch: if tri_cnt > 0 { stretch_sum / (tri_cnt as f64) } else { 1.0 },
+        mean_stretch: if tri_cnt > 0 {
+            stretch_sum / (tri_cnt as f64)
+        } else {
+            1.0
+        },
         max_stretch,
         inverted_tris,
         texel_cv,

@@ -110,7 +110,9 @@ fn main() {
                     }
                     "--topic" | "-t" => {
                         if i + 1 >= args.len() {
-                            eprintln!("ERR: --topic requires value (deform|curves|uv|remesh|scene)");
+                            eprintln!(
+                                "ERR: --topic requires value (deform|curves|uv|remesh|scene)"
+                            );
                             process::exit(2);
                         }
                         topic = Some(args[i + 1].clone());
@@ -121,7 +123,9 @@ fn main() {
                         i += 1;
                     }
                     arg if arg.starts_with('-') => {
-                        eprintln!("ERR: unknown flag '{arg}' for `sculta spec`. Run `sculta --help`.");
+                        eprintln!(
+                            "ERR: unknown flag '{arg}' for `sculta spec`. Run `sculta --help`."
+                        );
                         process::exit(2);
                     }
                     arg if topic.is_none() => {
@@ -186,7 +190,9 @@ fn main() {
                         i += 1;
                     }
                     arg if arg.starts_with('-') => {
-                        eprintln!("ERR: unknown flag '{arg}' for `sculta inspect`. Run `sculta --help`.");
+                        eprintln!(
+                            "ERR: unknown flag '{arg}' for `sculta inspect`. Run `sculta --help`."
+                        );
                         process::exit(2);
                     }
                     arg if mesh_file.is_none() => {
@@ -212,10 +218,7 @@ fn main() {
                     let inv = MeshInvariants::compute(&mesh);
                     let feats = sculta_core::features::extract_features(&mesh);
                     let ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    let name = path
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("mesh");
+                    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("mesh");
                     let text = format!(
                         "OK [{ms:.2}ms]\n{}\n{}",
                         inv.summary_line(name),
@@ -240,7 +243,9 @@ fn main() {
                 }
                 Err(e) => {
                     if as_json {
-                        write_stdout_line(&serde_json::json!({ "ok": false, "error": e }).to_string());
+                        write_stdout_line(
+                            &serde_json::json!({ "ok": false, "error": e }).to_string(),
+                        );
                     } else {
                         eprintln!("ERR: {e}");
                     }
@@ -350,7 +355,10 @@ fn main() {
                     process::exit(2);
                 }
                 render_size = args[i + 1].parse().unwrap_or_else(|_| {
-                    eprintln!("ERR: invalid --size '{}': expected positive integer", args[i + 1]);
+                    eprintln!(
+                        "ERR: invalid --size '{}': expected positive integer",
+                        args[i + 1]
+                    );
                     process::exit(2);
                 });
                 if render_size == 0 {
@@ -442,14 +450,18 @@ fn main() {
                     eprintln!("ERR: --pivot requires value (origin|center|base)");
                     process::exit(2);
                 }
-                export_settings.pivot = sculta_core::Pivot::parse(&args[i + 1]).unwrap_or_else(|e| {
-                    eprintln!("ERR: {e}");
-                    process::exit(2);
-                });
+                export_settings.pivot =
+                    sculta_core::Pivot::parse(&args[i + 1]).unwrap_or_else(|e| {
+                        eprintln!("ERR: {e}");
+                        process::exit(2);
+                    });
                 i += 2;
             }
             "--smooth" => {
-                let deg = args.get(i + 1).and_then(|v| v.parse::<f64>().ok()).filter(|d| d.is_finite() && *d >= 0.0);
+                let deg = args
+                    .get(i + 1)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|d| d.is_finite() && *d >= 0.0);
                 let Some(deg) = deg else {
                     eprintln!("ERR: --smooth requires an angle in degrees (e.g. 35; 0 = flat)");
                     process::exit(2);
@@ -546,7 +558,9 @@ fn main() {
             }
             let fail_output = |msg: String| -> ! {
                 if as_json {
-                    write_stdout_line(&serde_json::json!({ "ok": false, "error": msg }).to_string());
+                    write_stdout_line(
+                        &serde_json::json!({ "ok": false, "error": msg }).to_string(),
+                    );
                 } else {
                     eprintln!("ERR: {msg}");
                 }
@@ -649,8 +663,14 @@ fn main() {
 /// Exit with a usage error unless `path` ends in `.{ext}` (any case): the render path always
 /// gets PNG bytes and the draw path always gets SVG, whatever the file is called.
 fn require_extension(flag: &str, path: &Path, ext: &str) {
-    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
-        eprintln!("ERR: {flag} expects a .{ext} path (got '{}')", path.display());
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+    {
+        eprintln!(
+            "ERR: {flag} expects a .{ext} path (got '{}')",
+            path.display()
+        );
         process::exit(2);
     }
 }

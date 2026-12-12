@@ -29,7 +29,11 @@ fn add_tet(m: &mut PolyMesh, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
     let flip = (b - a).cross(c - a).dot(d - a) > 0.0;
     let tris = [[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]];
     for t in tris {
-        let (i, j, k) = if flip { (t[0], t[2], t[1]) } else { (t[0], t[1], t[2]) };
+        let (i, j, k) = if flip {
+            (t[0], t[2], t[1])
+        } else {
+            (t[0], t[1], t[2])
+        };
         m.add_face(vec![base + i, base + j, base + k], 0, None);
     }
 }
@@ -79,10 +83,22 @@ fn pinch_vertex_two_tetrahedra_detected_as_non_manifold() {
     let inv = MeshInvariants::compute(&m);
     assert_eq!(inv.non_manifold_edges, 0, "all edges have degree 2");
     assert_eq!(inv.boundary_edges, 0, "no boundary edges");
-    assert!(inv.consistent_winding, "winding is consistent on every edge");
-    assert_eq!(inv.non_manifold_verts, 1, "shared apex must be flagged as 1 pinch vertex: {inv:?}");
-    assert!(!inv.watertight, "pinched mesh must not be reported watertight");
-    assert!(!inv.is_valid_solid(), "pinched mesh must fail is_valid_solid()");
+    assert!(
+        inv.consistent_winding,
+        "winding is consistent on every edge"
+    );
+    assert_eq!(
+        inv.non_manifold_verts, 1,
+        "shared apex must be flagged as 1 pinch vertex: {inv:?}"
+    );
+    assert!(
+        !inv.watertight,
+        "pinched mesh must not be reported watertight"
+    );
+    assert!(
+        !inv.is_valid_solid(),
+        "pinched mesh must fail is_valid_solid()"
+    );
 
     // Strict scene must also reject it.
     let mut s = Scene::new();
@@ -111,7 +127,11 @@ fn pinch_vertex_two_cubes_sharing_corner_detected_as_non_manifold() {
 
     let mut idx_map = vec![0usize; c2.verts.len()];
     for (i, &p) in c2.verts.iter().enumerate() {
-        idx_map[i] = if i == c2_origin { shared_v } else { c1.add_vert(p) };
+        idx_map[i] = if i == c2_origin {
+            shared_v
+        } else {
+            c1.add_vert(p)
+        };
     }
     for f in &c2.faces {
         let verts: Vec<usize> = f.verts.iter().map(|&vi| idx_map[vi]).collect();
@@ -121,7 +141,10 @@ fn pinch_vertex_two_cubes_sharing_corner_detected_as_non_manifold() {
     let inv = MeshInvariants::compute(&c1);
     assert_eq!(inv.non_manifold_edges, 0);
     assert_eq!(inv.boundary_edges, 0);
-    assert_eq!(inv.non_manifold_verts, 1, "shared cube corner must be flagged: {inv:?}");
+    assert_eq!(
+        inv.non_manifold_verts, 1,
+        "shared cube corner must be flagged: {inv:?}"
+    );
     assert!(!inv.watertight);
     assert!(!inv.is_valid_solid());
 
@@ -132,7 +155,10 @@ fn pinch_vertex_two_cubes_sharing_corner_detected_as_non_manifold() {
     append_mesh(&mut disjoint, &far);
     let dinv = MeshInvariants::compute(&disjoint);
     assert_eq!(dinv.non_manifold_verts, 0);
-    assert!(dinv.is_valid_solid(), "disjoint cubes must remain valid: {dinv:?}");
+    assert!(
+        dinv.is_valid_solid(),
+        "disjoint cubes must remain valid: {dinv:?}"
+    );
 }
 
 // =============================================================================
@@ -148,9 +174,18 @@ fn malformed_deserialized_mesh_oob_indices_never_panics() {
     let malformed: PolyMesh = serde_json::from_value(val).unwrap();
 
     let inv = MeshInvariants::compute(&malformed);
-    assert!(!inv.watertight, "OOB face index must not be watertight: {inv:?}");
-    assert!(!inv.consistent_winding, "OOB face index must fail consistent_winding: {inv:?}");
-    assert!(!inv.is_valid_solid(), "OOB face index must fail is_valid_solid: {inv:?}");
+    assert!(
+        !inv.watertight,
+        "OOB face index must not be watertight: {inv:?}"
+    );
+    assert!(
+        !inv.consistent_winding,
+        "OOB face index must fail consistent_winding: {inv:?}"
+    );
+    assert!(
+        !inv.is_valid_solid(),
+        "OOB face index must fail is_valid_solid: {inv:?}"
+    );
     assert!(inv.degenerate_faces >= 1);
 
     // 2. Quad face with OOB index + empty vertex list
@@ -241,7 +276,9 @@ fn bvh_exponentially_skewed_centroids_no_stack_overflow() {
         })
         .expect("spawn thread");
 
-    handle.join().expect("BVH build must not overflow stack on exponentially skewed centroids");
+    handle
+        .join()
+        .expect("BVH build must not overflow stack on exponentially skewed centroids");
 }
 
 // =============================================================================
@@ -291,7 +328,10 @@ fn balanced_pm45_diagonal_fins_clear_and_detect_overlap() {
         "balanced +/-45 deg disjoint fins must return Clear, not Unverified (took {dt:.3}s)"
     );
     let limit = if cfg!(debug_assertions) { 10.0 } else { 2.0 };
-    assert!(dt < limit, "balanced +/-45 deg fins took {dt:.2}s (limit {limit:.1}s)");
+    assert!(
+        dt < limit,
+        "balanced +/-45 deg fins took {dt:.2}s (limit {limit:.1}s)"
+    );
 
     // Add one fin that pierces the +45 deg layer -> must return Overlap.
     add_tet(
@@ -405,8 +445,8 @@ fn under_fuzzed_ops_produce_valid_watertight_solids() {
     let bi_z = bisect_mesh(&cyl, Vec3::Z, 0.25, false, 6).expect("bisect_mesh Z");
     assert_valid_positive_solid("bisect_mesh(Z)", &bi_z);
 
-    let bi_oblique = bisect_mesh(&box_m, Vec3::new(1.0, 1.0, 0.5), 0.1, true, 7)
-        .expect("bisect_mesh oblique");
+    let bi_oblique =
+        bisect_mesh(&box_m, Vec3::new(1.0, 1.0, 0.5), 0.1, true, 7).expect("bisect_mesh oblique");
     assert_valid_positive_solid("bisect_mesh(oblique)", &bi_oblique);
 
     // 3. deform_simple: bend, twist, taper across multiple axes
@@ -446,12 +486,7 @@ fn under_fuzzed_ops_produce_valid_watertight_solids() {
     let path = eval_nurbs_3d(&ctrl, Some(&weights), 3, 20).expect("eval_nurbs_3d");
     assert_eq!(path.len(), 21);
 
-    let profile = [
-        (-0.15, -0.10),
-        (0.15, -0.10),
-        (0.15, 0.10),
-        (-0.15, 0.10),
-    ];
+    let profile = [(-0.15, -0.10), (0.15, -0.10), (0.15, 0.10), (-0.15, 0.10)];
     let sw = make_sweep(&profile, &path, false, 13).expect("make_sweep along NURBS");
     assert_valid_positive_solid("eval_nurbs_3d + make_sweep", &sw);
 

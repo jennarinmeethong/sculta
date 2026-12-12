@@ -328,7 +328,11 @@ mod tests {
             .find(|&fi| m.face_normal(fi).z > 0.9)
             .unwrap();
         let hit = bvh
-            .raycast(Vec3::new(0.0, 0.0, 2.999), Vec3::new(0.0, 0.0, -1.0), Some(top_fi))
+            .raycast(
+                Vec3::new(0.0, 0.0, 2.999),
+                Vec3::new(0.0, 0.0, -1.0),
+                Some(top_fi),
+            )
             .unwrap();
         assert!((hit.t - 5.999).abs() < 1e-6);
         assert!(hit.normal.z < -0.9);
@@ -346,7 +350,11 @@ mod tests {
 
         // Oblique ray from outside
         let h_obl = bvh
-            .raycast(Vec3::new(-20.0, -20.0, -20.0), Vec3::new(1.0, 1.0, 1.0), None)
+            .raycast(
+                Vec3::new(-20.0, -20.0, -20.0),
+                Vec3::new(1.0, 1.0, 1.0),
+                None,
+            )
             .unwrap();
         assert!(h_obl.t > 0.0);
     }
@@ -403,7 +411,11 @@ mod tests {
         };
         let mut hits = Vec::new();
         bvh.query_aabb(&q, -0.5, &mut hits);
-        assert_eq!(hits.len(), 12, "shrunk [-5.5..5.5]^3 should hit all 12 box tris");
+        assert_eq!(
+            hits.len(),
+            12,
+            "shrunk [-5.5..5.5]^3 should hit all 12 box tris"
+        );
 
         // Inverted shrunk box [1..-1]^3 must return 0 hits
         bvh.query_aabb(&q, -7.0, &mut hits);

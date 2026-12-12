@@ -94,11 +94,7 @@ fn rotation_align_to_neg_z(down_dir: Vec3) -> [[f64; 3]; 3] {
     let cx = rot_col(Vec3::X);
     let cy = rot_col(Vec3::Y);
     let cz = rot_col(Vec3::Z);
-    [
-        [cx.x, cy.x, cz.x],
-        [cx.y, cy.y, cz.y],
-        [cx.z, cy.z, cz.z],
-    ]
+    [[cx.x, cy.x, cz.x], [cx.y, cy.y, cz.y], [cx.z, cy.z, cz.z]]
 }
 
 fn rotate_mat_z_deg(r: &[[f64; 3]; 3], yaw_deg: f64) -> [[f64; 3]; 3] {
@@ -110,11 +106,7 @@ fn rotate_mat_z_deg(r: &[[f64; 3]; 3], yaw_deg: f64) -> [[f64; 3]; 3] {
     let c0 = col(0);
     let c1 = col(1);
     let c2 = col(2);
-    [
-        [c0.x, c1.x, c2.x],
-        [c0.y, c1.y, c2.y],
-        [c0.z, c1.z, c2.z],
-    ]
+    [[c0.x, c1.x, c2.x], [c0.y, c1.y, c2.y], [c0.z, c1.z, c2.z]]
 }
 
 /// Extract intrinsic/extrinsic Euler XYZ angles matching `Vec3::rotate_euler_xyz_deg`
@@ -530,14 +522,7 @@ fn collect_hull_points(mesh: &PolyMesh, diag: f64) -> Vec<Vec3> {
     let dedup_tol_sq = dedup_tol * dedup_tol;
 
     let raw: Vec<Vec3> = if mesh.verts.len() > 512 {
-        let mut dirs = vec![
-            Vec3::X,
-            -Vec3::X,
-            Vec3::Y,
-            -Vec3::Y,
-            Vec3::Z,
-            -Vec3::Z,
-        ];
+        let mut dirs = vec![Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z];
         let n_fib = 256usize;
         let golden = std::f64::consts::PI * (3.0 - 5.0_f64.sqrt());
         for i in 0..n_fib {
@@ -660,12 +645,7 @@ fn convex_hull_facet_candidates(mesh: &PolyMesh) -> Vec<(String, Vec3)> {
 
     let interior = (pts[i0] + pts[i1] + pts[i2] + pts[i3]) * 0.25;
     let mut faces = Vec::new();
-    for (a, b, c) in [
-        (i0, i1, i2),
-        (i0, i1, i3),
-        (i0, i2, i3),
-        (i1, i2, i3),
-    ] {
+    for (a, b, c) in [(i0, i1, i2), (i0, i1, i3), (i0, i2, i3), (i1, i2, i3)] {
         if let Some(hf) = make_hull_face(&pts, a, b, c, interior) {
             faces.push(hf);
         }
@@ -914,12 +894,12 @@ fn score_candidate(
     } else {
         0.0
     };
-    let low_bed_penalty =
-        if printer.tech == Tech::Fdm && report.stats.bed_contact_area_mm2 < 100.0 {
-            (100.0 - report.stats.bed_contact_area_mm2) / 100.0
-        } else {
-            0.0
-        };
+    let low_bed_penalty = if printer.tech == Tech::Fdm && report.stats.bed_contact_area_mm2 < 100.0
+    {
+        (100.0 - report.stats.bed_contact_area_mm2) / 100.0
+    } else {
+        0.0
+    };
 
     let score = if build_vol_ok { 0.0 } else { 1_000_000.0 }
         + if bed_adhesion_ok { 0.0 } else { 500_000.0 }
@@ -977,14 +957,8 @@ pub fn auto_orient(
         let rot = rotate_mat_z_deg(base_rot, yaw_deg);
         let cand_mesh = transform_and_align_mesh(mesh, &rot, &orig_bb, printer, options);
         let fast_report = audit_mesh(&cand_mesh, printer, material, &fast_opts);
-        let (
-            score,
-            support_vol,
-            build_vol_ok,
-            bed_adhesion_ok,
-            critical_count,
-            warning_count,
-        ) = score_candidate(&cand_mesh, &fast_report, printer, material, options);
+        let (score, support_vol, build_vol_ok, bed_adhesion_ok, critical_count, warning_count) =
+            score_candidate(&cand_mesh, &fast_report, printer, material, options);
 
         let mbr_yaw = if compute_mbr && !build_vol_ok {
             mbr_xy_yaw_deg(&cand_mesh)
@@ -1042,10 +1016,7 @@ pub fn auto_orient(
                 let mbr_src = format!("{source}_mbr");
                 for offset in [0.0, 90.0, 180.0, 270.0] {
                     let y = norm_deg_360(yaw_mbr + offset);
-                    if tested_yaws
-                        .iter()
-                        .all(|&t| angle_diff_mod360(y, t) >= 0.05)
-                    {
+                    if tested_yaws.iter().all(|&t| angle_diff_mod360(y, t) >= 0.05) {
                         tested_yaws.push(y);
                         let _ = eval_one(&mbr_src, down_dir, &base_rot, y, false);
                     }
@@ -1057,9 +1028,8 @@ pub fn auto_orient(
     let best = best_cand.ok_or_else(|| {
         PrintError::InvalidMesh("no valid orientation candidates generated".into())
     })?;
-    let winning_mesh = best_mesh.ok_or_else(|| {
-        PrintError::InvalidMesh("missing winning orientation mesh".into())
-    })?;
+    let winning_mesh = best_mesh
+        .ok_or_else(|| PrintError::InvalidMesh("missing winning orientation mesh".into()))?;
     let rotated_from_input = !(best.source == "current" && best.z_yaw_deg.abs() <= 1e-6);
     let final_report = audit_mesh(&winning_mesh, printer, material, options);
 
@@ -1099,14 +1069,26 @@ mod tests {
         let total_w = span_mm + 2.0 * pillar_w;
 
         let mut left = make_box(pillar_w, depth, pillar_h + 1.0, 1);
-        left.translate(Vec3::new(-(span_mm * 0.5 + pillar_w * 0.5), 0.0, foot_h - 0.5 + pillar_h * 0.5));
+        left.translate(Vec3::new(
+            -(span_mm * 0.5 + pillar_w * 0.5),
+            0.0,
+            foot_h - 0.5 + pillar_h * 0.5,
+        ));
         let mut right = make_box(pillar_w, depth, pillar_h + 1.0, 2);
-        right.translate(Vec3::new(span_mm * 0.5 + pillar_w * 0.5, 0.0, foot_h - 0.5 + pillar_h * 0.5));
+        right.translate(Vec3::new(
+            span_mm * 0.5 + pillar_w * 0.5,
+            0.0,
+            foot_h - 0.5 + pillar_h * 0.5,
+        ));
         let mut top = make_box(total_w, depth, bar_h + 0.5, 3);
         top.translate(Vec3::new(0.0, 0.0, foot_h + pillar_h - 0.25 + bar_h * 0.5));
         // Wide bottom feet so upright bed contact >> top bridge area
         let mut foot_l = make_box(16.0, 28.0, foot_h, 6);
-        foot_l.translate(Vec3::new(-(span_mm * 0.5 + pillar_w * 0.5), 0.0, foot_h * 0.5));
+        foot_l.translate(Vec3::new(
+            -(span_mm * 0.5 + pillar_w * 0.5),
+            0.0,
+            foot_h * 0.5,
+        ));
         let mut foot_r = make_box(16.0, 28.0, foot_h, 7);
         foot_r.translate(Vec3::new(span_mm * 0.5 + pillar_w * 0.5, 0.0, foot_h * 0.5));
 
@@ -1238,7 +1220,10 @@ mod tests {
         let res = auto_orient(&arch, printer, mat, &DfmOptions::default()).unwrap();
         assert!(!res.rotated_from_input, "best={:?}", res.best);
         assert!(res.report.printable, "issues: {:?}", res.report.issues);
-        assert_eq!(res.report.checks.get("bridges"), Some(&DfmCheckStatus::Pass));
+        assert_eq!(
+            res.report.checks.get("bridges"),
+            Some(&DfmCheckStatus::Pass)
+        );
     }
 
     #[test]
@@ -1268,7 +1253,10 @@ mod tests {
         let mat = get_material("PLA").unwrap();
 
         let before = audit_mesh(&bar, printer, mat, &DfmOptions::default());
-        assert_eq!(before.checks.get("build_volume"), Some(&DfmCheckStatus::Fail));
+        assert_eq!(
+            before.checks.get("build_volume"),
+            Some(&DfmCheckStatus::Fail)
+        );
 
         let res = auto_orient(&bar, printer, mat, &DfmOptions::default()).unwrap();
         assert!(res.rotated_from_input);

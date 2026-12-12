@@ -352,8 +352,8 @@ pub fn extract_uv_features_cached(
         }
     }
     let r_rms_sq = (r2_sum / total_area_safe).max(1e-12);
-    let compactness_excess = ((total_area_safe / (4.0 * std::f64::consts::PI * r_rms_sq)) * 0.25)
-        .clamp(0.0, 1.0);
+    let compactness_excess =
+        ((total_area_safe / (4.0 * std::f64::consts::PI * r_rms_sq)) * 0.25).clamp(0.0, 1.0);
     let dom_aligned_frac = (dom_aligned_area / total_area_safe).clamp(0.0, 1.0);
 
     // Dihedral edge distribution & genus proxy
@@ -412,7 +412,8 @@ pub fn extract_uv_features_cached(
     let log_verts = ((nv as f64 + 1.0).ln() / 8.0).clamp(0.0, 1.0);
     let mean_k_norm = (((total_k as f64) / (nf as f64) - 3.0) / 5.0).clamp(0.0, 1.0);
     let max_face_frac = (top_areas[0] / total_area_safe).clamp(0.0, 1.0);
-    let top3_frac = ((top_areas[0] + top_areas[1] + top_areas[2]) / total_area_safe).clamp(0.0, 1.0);
+    let top3_frac =
+        ((top_areas[0] + top_areas[1] + top_areas[2]) / total_area_safe).clamp(0.0, 1.0);
     let genus_norm = (genus_est / 10.0).clamp(0.0, 1.0);
 
     [
@@ -448,16 +449,16 @@ const H1: usize = 24;
 const H2: usize = 16;
 
 const FEAT_MEAN: [f32; UV_FEATURE_DIM] = [
-    0.582596, 0.550475, 0.126408, 0.753604, 0.423226, 0.394132, 0.308098, 0.264744,
-    0.427159, 0.124445, 0.215833, 0.098228, 0.086975, 0.208415, 0.071813, 0.681530,
+    0.582596, 0.550475, 0.126408, 0.753604, 0.423226, 0.394132, 0.308098, 0.264744, 0.427159,
+    0.124445, 0.215833, 0.098228, 0.086975, 0.208415, 0.071813, 0.681530,
 ];
 #[expect(
     clippy::excessive_precision,
     reason = "exported 6-decimal normalization constants kept verbatim from trained policy"
 )]
 const FEAT_INV_STD: [f32; UV_FEATURE_DIM] = [
-    5.926237, 7.231557, 6.921344, 4.784729, 4.232138, 5.401090, 4.454523, 3.796320,
-    3.828142, 9.541981, 7.892409, 8.910910, 10.929259, 5.039339, 8.227720, 2.640654,
+    5.926237, 7.231557, 6.921344, 4.784729, 4.232138, 5.401090, 4.454523, 3.796320, 3.828142,
+    9.541981, 7.892409, 8.910910, 10.929259, 5.039339, 8.227720, 2.640654,
 ];
 
 const W1_PACKED: [u8; (H1 * UV_FEATURE_DIM) / 2] = [
@@ -475,9 +476,8 @@ const W1_PACKED: [u8; (H1 * UV_FEATURE_DIM) / 2] = [
     0x88, 0x77, 0x4A, 0x89, 0xA7, 0x7D, 0xCA, 0x87, 0xA7, 0x9A, 0x5C, 0xAA, 0x87, 0x78, 0x48, 0xBB,
 ];
 const B1: [i32; H1] = [
-    24, -87, -84, -86, 6, -45, -60, -24,
-    -35, -62, -57, -1, -23, 0, -150, -14,
-    59, 12, 73, -50, -65, -116, 102, -47,
+    24, -87, -84, -86, 6, -45, -60, -24, -35, -62, -57, -1, -23, 0, -150, -14, 59, 12, 73, -50,
+    -65, -116, 102, -47,
 ];
 const M1: i32 = 9458;
 const S1: u32 = 16;
@@ -496,10 +496,7 @@ const W2_PACKED: [u8; (H2 * H1) / 2] = [
     0x5A, 0x95, 0x77, 0xB6, 0x97, 0x76, 0x89, 0x77, 0x58, 0x68, 0x89, 0xB5, 0x57, 0x89, 0x27, 0xAB,
     0x84, 0x6A, 0x9C, 0x77, 0x76, 0x83, 0x98, 0xA8, 0x47, 0x1C, 0x6B, 0x8B, 0xB9, 0x7B, 0x79, 0xB3,
 ];
-const B2: [i32; H2] = [
-    -5, 29, -79, 10, 3, 48, 42, -9,
-    3, -3, 6, 4, -2, 38, 19, -24,
-];
+const B2: [i32; H2] = [-5, 29, -79, 10, 3, 48, 42, -9, 3, -3, 6, 4, -2, 38, 19, -24];
 const M2: i32 = 12073;
 const S2: u32 = 16;
 
@@ -511,9 +508,7 @@ const W3_PACKED: [u8; (UV_NUM_ARMS * H2) / 2] = [
     0xAE, 0x64, 0x7F, 0x81, 0x3D, 0x84, 0xB6, 0x15, 0x7B, 0x4E, 0x26, 0x85, 0x77, 0x9D, 0xAD, 0x95,
     0x98, 0xE4, 0x86, 0x84, 0x6B, 0x68, 0x98, 0x94, 0xA3, 0x73, 0x95, 0x98, 0xC9, 0x68, 0x74, 0xD6,
 ];
-const B3: [i32; UV_NUM_ARMS] = [
-    18, 22, 6, -18, 11, 19, -48, 25, 16, -15, 3, -20,
-];
+const B3: [i32; UV_NUM_ARMS] = [18, 22, 6, -18, 11, 19, -48, 25, 16, -15, 3, -20];
 
 /// Dot product of an `int8` activation slice against a row of nibble-packed signed `int4` weights
 /// (offset-binary `w + 8`, low nibble = even index, high nibble = odd index).
@@ -539,7 +534,11 @@ pub fn score_policy_arms(features: &[f32; UV_FEATURE_DIM]) -> [i32; UV_NUM_ARMS]
     // Quantize normalized features to signed int8 (Q2.5: scale = 32)
     let mut q0 = [0i8; UV_FEATURE_DIM];
     for i in 0..UV_FEATURE_DIM {
-        let f = if features[i].is_finite() { features[i] } else { 0.0 };
+        let f = if features[i].is_finite() {
+            features[i]
+        } else {
+            0.0
+        };
         let z = (f - FEAT_MEAN[i]) * FEAT_INV_STD[i];
         let q = (z * 32.0).round().clamp(-127.0, 127.0) as i32;
         q0[i] = q as i8;
@@ -597,7 +596,8 @@ pub fn predict_policy_arm_cached(
     if !MODEL_ENABLED {
         return 0;
     }
-    let feats = extract_uv_features_cached(mesh, angle_deg, face_n, face_c, face_a, total_area, adj);
+    let feats =
+        extract_uv_features_cached(mesh, angle_deg, face_n, face_c, face_a, total_area, adj);
     predict_arm_from_features(&feats)
 }
 
@@ -630,12 +630,12 @@ const SH1: usize = 24;
 const SH2: usize = 12;
 
 const SFEAT_MEAN: [f32; UV_SPLIT_FEATURE_DIM] = [
-    0.497973, 0.412728, 0.519346, 0.838078, 0.498560, 0.507855, 0.680425, 0.670692,
-    -0.251231, 0.490802, 0.505876, 0.133309, 0.694512, 0.286709, 0.638844, 0.102578,
+    0.497973, 0.412728, 0.519346, 0.838078, 0.498560, 0.507855, 0.680425, 0.670692, -0.251231,
+    0.490802, 0.505876, 0.133309, 0.694512, 0.286709, 0.638844, 0.102578,
 ];
 const SFEAT_INV_STD: [f32; UV_SPLIT_FEATURE_DIM] = [
-    4.131928, 3.953679, 2.001417, 4.203129, 3.458421, 3.629275, 2.297999, 2.275113,
-    4.226786, 4.926341, 5.071832, 10.562157, 3.736125, 5.041269, 5.968018, 6.761045,
+    4.131928, 3.953679, 2.001417, 4.203129, 3.458421, 3.629275, 2.297999, 2.275113, 4.226786,
+    4.926341, 5.071832, 10.562157, 3.736125, 5.041269, 5.968018, 6.761045,
 ];
 
 const SW1_PACKED: [u8; (SH1 * UV_SPLIT_FEATURE_DIM) / 2] = [
@@ -653,9 +653,8 @@ const SW1_PACKED: [u8; (SH1 * UV_SPLIT_FEATURE_DIM) / 2] = [
     0x7A, 0x77, 0xA9, 0x9C, 0x58, 0x79, 0x46, 0x78, 0x88, 0x8D, 0x6A, 0xCA, 0x87, 0x98, 0x92, 0x9A,
 ];
 const SB1: [i32; SH1] = [
-    -1, -6, 14, -62, -73, 63, -15, -52,
-    -42, -46, -135, 153, -19, -101, 71, -41,
-    7, 136, -81, 31, 58, -28, 192, -102,
+    -1, -6, 14, -62, -73, 63, -15, -52, -42, -46, -135, 153, -19, -101, 71, -41, 7, 136, -81, 31,
+    58, -28, 192, -102,
 ];
 const SM1: i32 = 8580;
 const SS1: u32 = 16;
@@ -671,16 +670,11 @@ const SW2_PACKED: [u8; (SH2 * SH1) / 2] = [
     0x7E, 0x57, 0x68, 0x69, 0x28, 0xB6, 0x73, 0xEB, 0x35, 0xBA, 0xC8, 0x8C, 0xA4, 0xB8, 0x67, 0x79,
     0x85, 0x87, 0x5A, 0x49, 0x9B, 0xEA, 0x95, 0x88, 0x65, 0x9A, 0x8A, 0x31, 0x7B, 0x8D, 0xA9, 0x69,
 ];
-const SB2: [i32; SH2] = [
-    -22, 54, 102, 43, -10, -22, 86, 134,
-    19, 37, 70, 10,
-];
+const SB2: [i32; SH2] = [-22, 54, 102, 43, -10, -22, 86, 134, 19, 37, 70, 10];
 const SM2: i32 = 5035;
 const SS2: u32 = 16;
 
-const SW3_PACKED: [u8; SH2 / 2] = [
-    0x3C, 0x65, 0xBC, 0x12, 0xCA, 0x35,
-];
+const SW3_PACKED: [u8; SH2 / 2] = [0x3C, 0x65, 0xBC, 0x12, 0xCA, 0x35];
 const SB3: i32 = -7;
 
 /// Score a single candidate 2D chart split cut (`16 -> 24 -> 12 -> 1` packed `int4` MLP).
@@ -688,14 +682,26 @@ const SB3: i32 = -7;
 #[inline]
 pub fn score_split_cut(features: &[f32; UV_SPLIT_FEATURE_DIM]) -> i32 {
     if !SPLIT_MODEL_ENABLED {
-        let gain = if features[8].is_finite() { features[8] } else { -1.0 };
-        let neck_bonus = if features[12].is_finite() { 1.0 - features[12] } else { 0.0 };
+        let gain = if features[8].is_finite() {
+            features[8]
+        } else {
+            -1.0
+        };
+        let neck_bonus = if features[12].is_finite() {
+            1.0 - features[12]
+        } else {
+            0.0
+        };
         return ((gain * 10000.0) + (neck_bonus * 1500.0)) as i32;
     }
 
     let mut q0 = [0i8; UV_SPLIT_FEATURE_DIM];
     for i in 0..UV_SPLIT_FEATURE_DIM {
-        let f = if features[i].is_finite() { features[i] } else { 0.0 };
+        let f = if features[i].is_finite() {
+            features[i]
+        } else {
+            0.0
+        };
         let z = (f - SFEAT_MEAN[i]) * SFEAT_INV_STD[i];
         q0[i] = (z * 32.0).round().clamp(-127.0, 127.0) as i8;
     }
@@ -738,7 +744,10 @@ mod tests {
         assert_eq!(a_box_1, a_box_2);
         assert!(a_box_1 < UV_NUM_ARMS);
         assert!(a_sph < UV_NUM_ARMS);
-        assert_ne!(a_box_1, a_sph, "box and sphere should route to distinct UV strategies");
+        assert_ne!(
+            a_box_1, a_sph,
+            "box and sphere should route to distinct UV strategies"
+        );
     }
 
     #[test]
@@ -757,8 +766,8 @@ mod tests {
             0.0,
         ];
         let bad_cut = [
-            0.12, 0.76, 1.0, 0.6, 0.10, 0.2, 0.90, 0.90, -0.45, 0.35, 0.35, 0.35, 0.95, 0.60,
-            0.55, 0.4,
+            0.12, 0.76, 1.0, 0.6, 0.10, 0.2, 0.90, 0.90, -0.45, 0.35, 0.35, 0.35, 0.95, 0.60, 0.55,
+            0.4,
         ];
         assert!(
             score_split_cut(&good_cut) > score_split_cut(&bad_cut),

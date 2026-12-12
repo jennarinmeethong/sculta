@@ -157,7 +157,9 @@ impl ParsedStep {
         }
 
         if entities.is_empty() {
-            return Err(CadError::StepParse("no entities found in DATA section".into()));
+            return Err(CadError::StepParse(
+                "no entities found in DATA section".into(),
+            ));
         }
 
         let unit = detect_step_unit(&entities);
@@ -383,10 +385,7 @@ impl ParsedStep {
 
         let mut get_mat = |mesh: &mut PolyMesh, col: Option<&StepColor>| -> u16 {
             let Some(c) = col else { return 0 };
-            let key = format!(
-                "{}:{:.4},{:.4},{:.4}",
-                c.name, c.rgb[0], c.rgb[1], c.rgb[2]
-            );
+            let key = format!("{}:{:.4},{:.4},{:.4}", c.name, c.rgb[0], c.rgb[1], c.rgb[2]);
             if let Some(&id) = mat_cache.get(&key) {
                 return id;
             }
@@ -687,7 +686,11 @@ impl ParsedStep {
                     }
                 }
             }
-            if pts.len() >= 2 && pts.last().is_some_and(|&last| (pts[0] - last).len() <= 1e-7) {
+            if pts.len() >= 2
+                && pts
+                    .last()
+                    .is_some_and(|&last| (pts[0] - last).len() <= 1e-7)
+            {
                 pts.pop();
             }
             if pts.len() >= 3 {
@@ -775,7 +778,11 @@ impl ParsedStep {
                 if !same_sense {
                     pts.reverse();
                 }
-                if pts.len() >= 2 { pts } else { vec![start, end] }
+                if pts.len() >= 2 {
+                    pts
+                } else {
+                    vec![start, end]
+                }
             }
             _ => vec![start, end],
         }
@@ -1033,7 +1040,11 @@ fn tessellate_planar_face(
         return;
     }
     let u = {
-        let fb = if normal.x.abs() < 0.9 { Vec3::X } else { Vec3::Y };
+        let fb = if normal.x.abs() < 0.9 {
+            Vec3::X
+        } else {
+            Vec3::Y
+        };
         normal.cross(fb).normalized()
     };
     let v = normal.cross(u).normalized();

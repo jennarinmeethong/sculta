@@ -4,7 +4,11 @@ use sculta_core::{Material, Scene, SceneError};
 /// Minimal RFC 1951 fixed-Huffman + PNG Sub-filter RGB decoder matching `sculta_core::render`.
 fn decode_png_rgb(png: &[u8]) -> (u32, u32, Vec<u8>) {
     assert!(png.len() > 33, "PNG too short");
-    assert_eq!(&png[0..8], &[137, 80, 78, 71, 13, 10, 26, 10], "invalid PNG signature");
+    assert_eq!(
+        &png[0..8],
+        &[137, 80, 78, 71, 13, 10, 26, 10],
+        "invalid PNG signature"
+    );
 
     let mut pos = 8usize;
     let mut width = 0u32;
@@ -13,7 +17,8 @@ fn decode_png_rgb(png: &[u8]) -> (u32, u32, Vec<u8>) {
     let mut saw_iend = false;
 
     while pos + 12 <= png.len() {
-        let len = u32::from_be_bytes(png[pos..pos + 4].try_into().expect("4-byte chunk len")) as usize;
+        let len =
+            u32::from_be_bytes(png[pos..pos + 4].try_into().expect("4-byte chunk len")) as usize;
         let tag = &png[pos + 4..pos + 8];
         let data = &png[pos + 8..pos + 8 + len];
         pos += 12 + len;
@@ -77,25 +82,28 @@ fn decode_png_rgb(png: &[u8]) -> (u32, u32, Vec<u8>) {
                 return (280 + (c8 - 0xC0)) as u16;
             }
             let c9 = (c8 << 1) | self.read_bit();
-            assert!((0x190..=0x1FF).contains(&c9), "invalid fixed Huffman code {c9:#x}");
+            assert!(
+                (0x190..=0x1FF).contains(&c9),
+                "invalid fixed Huffman code {c9:#x}"
+            );
             (144 + (c9 - 0x190)) as u16
         }
     }
 
     const LEN_BASE: [usize; 29] = [
-        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99,
-        115, 131, 163, 195, 227, 258,
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
     ];
     const LEN_EXTRA: [u8; 29] = [
         0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
     ];
     const DIST_BASE: [usize; 30] = [
-        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025,
-        1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+        2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
     ];
     const DIST_EXTRA: [u8; 30] = [
-        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12,
-        12, 13, 13,
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+        13, 13,
     ];
 
     let mut br = BitReader {
@@ -131,7 +139,11 @@ fn decode_png_rgb(png: &[u8]) -> (u32, u32, Vec<u8>) {
 
     let row_bytes = width as usize * 3;
     let stride = 1 + row_bytes;
-    assert_eq!(raw.len(), height as usize * stride, "unexpected decoded scanline byte count");
+    assert_eq!(
+        raw.len(),
+        height as usize * stride,
+        "unexpected decoded scanline byte count"
+    );
 
     let mut rgb = vec![0u8; height as usize * row_bytes];
     for y in 0..height as usize {
@@ -238,7 +250,10 @@ fn scalar_persistence_and_transactional_restore() {
 #[test]
 fn merged_scene_mesh_preserves_materials_and_bbox() {
     let empty = Scene::new();
-    assert!(matches!(empty.merged_scene_mesh(), Err(SceneError::EmptyScene)));
+    assert!(matches!(
+        empty.merged_scene_mesh(),
+        Err(SceneError::EmptyScene)
+    ));
 
     let scene = make_two_colored_parts_scene();
 
@@ -259,8 +274,16 @@ fn merged_scene_mesh_preserves_materials_and_bbox() {
     assert!((bb.max.z - 1.0).abs() < 1e-6);
 
     assert_eq!(merged.materials.len(), 2, "expected 2 distinct materials");
-    let red_id = merged.materials.iter().position(|m| m.name == "red").expect("red material missing") as u16;
-    let green_id = merged.materials.iter().position(|m| m.name == "green").expect("green material missing") as u16;
+    let red_id = merged
+        .materials
+        .iter()
+        .position(|m| m.name == "red")
+        .expect("red material missing") as u16;
+    let green_id = merged
+        .materials
+        .iter()
+        .position(|m| m.name == "green")
+        .expect("green material missing") as u16;
     assert_ne!(red_id, green_id);
 
     let red_faces = merged.faces.iter().filter(|f| f.mat_id == red_id).count();
@@ -316,8 +339,14 @@ fn render_preview_scene_and_bytes_contain_both_part_colors() {
         .chunks_exact(3)
         .filter(|px| px[1] as i32 - px[0] as i32 > 60 && px[1] as i32 - px[2] as i32 > 60)
         .count();
-    assert!(disk_red > 50, "expected red pixels in disk PNG, got {disk_red}");
-    assert!(disk_green > 50, "expected green pixels in disk PNG, got {disk_green}");
+    assert!(
+        disk_red > 50,
+        "expected red pixels in disk PNG, got {disk_red}"
+    );
+    assert!(
+        disk_green > 50,
+        "expected green pixels in disk PNG, got {disk_green}"
+    );
 }
 
 #[test]
@@ -325,10 +354,22 @@ fn export_blueprint_svg_scene_spans_all_parts() {
     let scene = make_two_colored_parts_scene();
     let svg = scene.export_blueprint_svg_scene_string().unwrap();
     assert!(svg.starts_with("<svg "), "invalid SVG header");
-    assert!(svg.trim_end().ends_with("</svg>"), "missing SVG closing tag");
-    assert!(svg.contains("sculta_scene"), "expected scene title in blueprint");
-    assert!(svg.contains("SIZE: 8.000 x 2.000 x 2.000 m"), "expected combined bbox in blueprint");
-    assert!(svg.contains("VOL:  16.0000 m^3"), "expected combined volume in blueprint");
+    assert!(
+        svg.trim_end().ends_with("</svg>"),
+        "missing SVG closing tag"
+    );
+    assert!(
+        svg.contains("sculta_scene"),
+        "expected scene title in blueprint"
+    );
+    assert!(
+        svg.contains("SIZE: 8.000 x 2.000 x 2.000 m"),
+        "expected combined bbox in blueprint"
+    );
+    assert!(
+        svg.contains("VOL:  16.0000 m^3"),
+        "expected combined volume in blueprint"
+    );
 
     let tmp_svg = std::env::temp_dir().join(format!(
         "sculta_mcp_ergonomics_scene_{}.svg",
@@ -338,8 +379,14 @@ fn export_blueprint_svg_scene_spans_all_parts() {
     let disk_svg = std::fs::read_to_string(&tmp_svg).unwrap();
     let _ = std::fs::remove_file(&tmp_svg);
     assert!(disk_svg.starts_with("<svg "), "invalid disk SVG header");
-    assert!(disk_svg.contains("sculta_scene"), "expected scene title in disk SVG");
-    assert!(disk_svg.contains("SIZE: 8.000 x 2.000 x 2.000 m"), "expected combined bbox in disk SVG");
+    assert!(
+        disk_svg.contains("sculta_scene"),
+        "expected scene title in disk SVG"
+    );
+    assert!(
+        disk_svg.contains("SIZE: 8.000 x 2.000 x 2.000 m"),
+        "expected combined bbox in disk SVG"
+    );
     assert_eq!(disk_svg.len(), svg.len());
 }
 
@@ -362,7 +409,9 @@ fn scene_revision_staleness_and_view_bytes_helpers() {
 
     // Aborted transaction restores revision so staleness stays false
     let tx = scene.begin_transaction();
-    scene.add_box("b", 1.0, 1.0, 1.0, Vec3::new(3.0, 0.0, 0.0)).unwrap();
+    scene
+        .add_box("b", 1.0, 1.0, 1.0, Vec3::new(3.0, 0.0, 0.0))
+        .unwrap();
     assert!(scene.is_stale_since_render());
     scene.abort_transaction(tx);
     assert_eq!(scene.revision(), rev1);
@@ -371,7 +420,9 @@ fn scene_revision_staleness_and_view_bytes_helpers() {
 
     // Checkpoint + edit + rollback keeps revision monotonic (stale relative to earlier render)
     scene.checkpoint("v1");
-    scene.add_box("b", 1.0, 1.0, 1.0, Vec3::new(3.0, 0.0, 0.0)).unwrap();
+    scene
+        .add_box("b", 1.0, 1.0, 1.0, Vec3::new(3.0, 0.0, 0.0))
+        .unwrap();
     let rev2 = scene.revision();
     assert!(rev2 > rev1);
     assert!(scene.is_stale_since_render());
@@ -386,10 +437,15 @@ fn scene_revision_staleness_and_view_bytes_helpers() {
     let part_report = scene.observe_part("a").unwrap();
     assert!(part_report.contains("- a:"), "{part_report}");
     assert!(part_report.contains("sync: rev=r"), "{part_report}");
-    assert!(matches!(scene.observe_part("nope"), Err(SceneError::UnknownPart(..))));
+    assert!(matches!(
+        scene.observe_part("nope"),
+        Err(SceneError::UnknownPart(..))
+    ));
 
     for view in ["quad", "front", "back", "right", "left", "top", "iso"] {
-        let single_png = scene.render_preview_view_bytes(Some("a"), 128, view).unwrap();
+        let single_png = scene
+            .render_preview_view_bytes(Some("a"), 128, view)
+            .unwrap();
         let (w, h, _) = decode_png_rgb(&single_png);
         assert_eq!((w, h), (128, 128));
 
@@ -397,14 +453,18 @@ fn scene_revision_staleness_and_view_bytes_helpers() {
         let (sw, sh, _) = decode_png_rgb(&scene_png);
         assert_eq!((sw, sh), (128, 128));
     }
-    assert!(scene.render_preview_view_bytes(Some("a"), 128, "invalid_view").is_err());
+    assert!(scene
+        .render_preview_view_bytes(Some("a"), 128, "invalid_view")
+        .is_err());
 }
 
 #[test]
 fn observations_keep_small_nonzero_volumes_visible() {
     let mut scene = Scene::new();
     let empty = scene.invariants_map();
-    scene.add_box("part", 0.012, 0.010, 0.008, Vec3::ZERO).unwrap();
+    scene
+        .add_box("part", 0.012, 0.010, 0.008, Vec3::ZERO)
+        .unwrap();
     let obs = scene.observe(0.0, Some(&empty));
     assert!(scene.observe_part("part").unwrap().contains("vol=9.60e-7 "));
     assert_eq!(obs.diff, "+part (vol=9.60e-7)");
@@ -416,7 +476,9 @@ fn observations_keep_small_nonzero_volumes_visible() {
         scene.observe(0.0, Some(&small)).diff,
         "part: vol +1.99e-4 -> 2.00e-4 | F +0"
     );
-    scene.add_box("part", 0.012, 0.010, 0.008, Vec3::ZERO).unwrap();
+    scene
+        .add_box("part", 0.012, 0.010, 0.008, Vec3::ZERO)
+        .unwrap();
     assert_eq!(
         scene.observe(0.0, Some(&larger)).diff,
         "part: vol -1.99e-4 -> 9.60e-7 | F +0"
@@ -437,7 +499,9 @@ fn volume_diffs_use_the_part_scale() {
     let diff = scene.observe(0.0, Some(&prev)).diff;
     assert_eq!(diff, "part: vol -5.00e-5 -> 0.00145 | F +0");
 
-    scene.add_box("part", 300.0, 200.0, 100.0, Vec3::ZERO).unwrap();
+    scene
+        .add_box("part", 300.0, 200.0, 100.0, Vec3::ZERO)
+        .unwrap();
     let mut prev = scene.invariants_map();
     let part = prev.get_mut("part").unwrap();
     part.volume -= 9.31e-10;

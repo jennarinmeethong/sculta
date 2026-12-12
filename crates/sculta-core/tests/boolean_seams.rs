@@ -25,7 +25,11 @@ fn rod(axis: [f64; 9], at: Vec3) -> PolyMesh {
     let m = axis;
     for v in &mut c.verts {
         let (x, y, z) = (v.x, v.y, v.z);
-        *v = Vec3::new(m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z) + at;
+        *v = Vec3::new(
+            m[0] * x + m[3] * y + m[6] * z,
+            m[1] * x + m[4] * y + m[7] * z,
+            m[2] * x + m[5] * y + m[8] * z,
+        ) + at;
     }
     c
 }
@@ -39,9 +43,26 @@ const ALONG_X: [f64; 9] = [0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0];
 
 #[test]
 fn two_holes_in_a_line_leave_a_closed_board() {
-    let once = boolean_op(&board(), &rod(UP, Vec3::new(550.0, 50.0, 99.5)), BoolOp::Difference, None, 0).unwrap();
-    assert!(MeshInvariants::compute(&once).is_valid_solid(), "first hole");
-    let twice = boolean_op(&once, &rod(UP, Vec3::new(550.0, 510.0, 99.5)), BoolOp::Difference, None, 0).unwrap();
+    let once = boolean_op(
+        &board(),
+        &rod(UP, Vec3::new(550.0, 50.0, 99.5)),
+        BoolOp::Difference,
+        None,
+        0,
+    )
+    .unwrap();
+    assert!(
+        MeshInvariants::compute(&once).is_valid_solid(),
+        "first hole"
+    );
+    let twice = boolean_op(
+        &once,
+        &rod(UP, Vec3::new(550.0, 510.0, 99.5)),
+        BoolOp::Difference,
+        None,
+        0,
+    )
+    .unwrap();
     let inv = MeshInvariants::compute(&twice);
     assert!(inv.is_valid_solid(), "second hole: {inv:?}");
 }
@@ -71,11 +92,20 @@ fn drill_seeded(seed: u64, holes: usize, faces: &[usize]) {
             2 => (30.0, 570.0, 109.0, 109.0),
             _ => (30.0, 530.0, 109.0, 109.0),
         };
-        let pick = |t: f64, lo: f64, hi: f64| if grid { lo + (t * (hi - lo) / 32.0).floor() * 32.0 } else { lo + t * (hi - lo) };
+        let pick = |t: f64, lo: f64, hi: f64| {
+            if grid {
+                lo + (t * (hi - lo) / 32.0).floor() * 32.0
+            } else {
+                lo + t * (hi - lo)
+            }
+        };
         let (u, v) = (pick(next(), u_lo, u_hi), pick(next(), v_lo, v_hi));
         // Top and bottom holes meet at mid-thickness, so they keep clear of each other too.
         let near = |f: usize| f == face || f.max(face) == 1;
-        if taken.iter().any(|&(f, tu, tv)| near(f) && (tu - u).hypot(tv - v) < 12.0) {
+        if taken
+            .iter()
+            .any(|&(f, tu, tv)| near(f) && (tu - u).hypot(tv - v) < 12.0)
+        {
             continue;
         }
         taken.push((face, u, v));
@@ -95,7 +125,11 @@ fn drill_seeded(seed: u64, holes: usize, faces: &[usize]) {
             "seed {seed}, hole {k} {:?}: {inv:?}",
             taken.last().expect("taken has current hole")
         );
-        assert!((inv.volume - want).abs() < 1e-6 * want, "seed {seed}, hole {k}: volume {} not {want}", inv.volume);
+        assert!(
+            (inv.volume - want).abs() < 1e-6 * want,
+            "seed {seed}, hole {k}: volume {} not {want}",
+            inv.volume
+        );
     }
 }
 
@@ -127,9 +161,16 @@ fn round_prisms_with_different_facets_intersect_closed() {
                 let both = boolean_op(&a, &b, BoolOp::Intersect, None, 0).unwrap();
                 let inv = MeshInvariants::compute(&both);
                 let va = MeshInvariants::compute(&a).volume;
-                assert!(inv.is_valid_solid(), "{na} and {nb} sides, turned {turn} deg: {inv:?}");
+                assert!(
+                    inv.is_valid_solid(),
+                    "{na} and {nb} sides, turned {turn} deg: {inv:?}"
+                );
                 // Both are within their sagitta (~0.1 mm) of the same round.
-                assert!(inv.volume <= va * (1.0 + 1e-9) && inv.volume > va * (1.0 - 1e-3), "{na} and {nb} sides, turned {turn} deg: volume {} of {va}", inv.volume);
+                assert!(
+                    inv.volume <= va * (1.0 + 1e-9) && inv.volume > va * (1.0 - 1e-3),
+                    "{na} and {nb} sides, turned {turn} deg: volume {} of {va}",
+                    inv.volume
+                );
             }
         }
     }

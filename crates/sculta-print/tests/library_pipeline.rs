@@ -3,8 +3,8 @@ use sculta_core::math::Vec3;
 use sculta_core::primitives::{make_box, make_cone};
 use sculta_print::{
     default_material_for_printer, export_step_mm_bytes, get_material, get_printer,
-    list_heat_inserts, list_materials, list_printers, load_sculta_script, load_input_or_inline,
-    load_input_path, load_mesh_bytes, parse_tech, DfmCheckStatus, DfmOptions, Export3mfOptions,
+    list_heat_inserts, list_materials, list_printers, load_input_or_inline, load_input_path,
+    load_mesh_bytes, load_sculta_script, parse_tech, DfmCheckStatus, DfmOptions, Export3mfOptions,
     Tech, UnitMode,
 };
 use std::collections::BTreeMap;
@@ -49,7 +49,8 @@ fn parse_zip_central_directory(zip_bytes: &[u8]) -> BTreeMap<String, ZipEntryMet
         .windows(4)
         .rposition(|w| w == [0x50, 0x4b, 0x05, 0x06])
         .expect("missing ZIP EOCD");
-    let total_entries = u16::from_le_bytes([zip_bytes[eocd_pos + 10], zip_bytes[eocd_pos + 11]]) as usize;
+    let total_entries =
+        u16::from_le_bytes([zip_bytes[eocd_pos + 10], zip_bytes[eocd_pos + 11]]) as usize;
     let cd_size = u32::from_le_bytes([
         zip_bytes[eocd_pos + 12],
         zip_bytes[eocd_pos + 13],
@@ -67,7 +68,11 @@ fn parse_zip_central_directory(zip_bytes: &[u8]) -> BTreeMap<String, ZipEntryMet
     let mut pos = cd_offset;
     let mut map = BTreeMap::new();
     for _ in 0..total_entries {
-        assert_eq!(&zip_bytes[pos..pos + 4], &[0x50, 0x4b, 0x01, 0x02], "invalid CD sig");
+        assert_eq!(
+            &zip_bytes[pos..pos + 4],
+            &[0x50, 0x4b, 0x01, 0x02],
+            "invalid CD sig"
+        );
         let method = u16::from_le_bytes([zip_bytes[pos + 10], zip_bytes[pos + 11]]);
         let crc32 = u32::from_le_bytes([
             zip_bytes[pos + 16],
@@ -96,7 +101,11 @@ fn parse_zip_central_directory(zip_bytes: &[u8]) -> BTreeMap<String, ZipEntryMet
             zip_bytes[pos + 44],
             zip_bytes[pos + 45],
         ]) as usize;
-        assert_eq!(&zip_bytes[lfh_offset..lfh_offset + 4], &[0x50, 0x4b, 0x03, 0x04], "invalid LFH sig");
+        assert_eq!(
+            &zip_bytes[lfh_offset..lfh_offset + 4],
+            &[0x50, 0x4b, 0x03, 0x04],
+            "invalid LFH sig"
+        );
         let name = std::str::from_utf8(&zip_bytes[pos + 46..pos + 46 + fname_len])
             .expect("UTF-8 ZIP filename")
             .to_string();
@@ -139,7 +148,9 @@ fn test_all_18_printers_and_9_materials_matrix() {
     assert!(parse_tech("binder_jet").is_err());
 
     let loaded = load_sculta_script("part = box(0.04, 0.03, 0.02, z0=0)", "box_m").unwrap();
-    let unit = loaded.resolve_units_and_scale(UnitMode::Auto, None).unwrap();
+    let unit = loaded
+        .resolve_units_and_scale(UnitMode::Auto, None)
+        .unwrap();
     assert!((unit.scale_to_mm - 1000.0).abs() < 1e-9);
     let mm_input = loaded.scaled_to_mm(unit.scale_to_mm);
 
@@ -169,7 +180,11 @@ fn test_all_18_printers_and_9_materials_matrix() {
         let p = get_printer(pid).unwrap();
         let m = get_material(mid).unwrap();
         let rep = mm_input.audit(p, m, &DfmOptions::default());
-        assert!(rep.printable, "{pid} + {mid} should be printable: {:?}", rep.issues);
+        assert!(
+            rep.printable,
+            "{pid} + {mid} should be printable: {:?}",
+            rep.issues
+        );
     }
 
     // Incompatible pairings: enclosure/hardened warnings & cross-tech failures
@@ -231,7 +246,9 @@ fn test_cnc_kitchen_m2_to_m5_heat_insert_bosses() {
             "boss = cyl({outer_r_m:.6}, {total_h_m:.6}, segs=48, z0=0) | cut(cyl({pilot_r_m:.6}, {hole_h_m:.6}, segs=48, at=(0, 0, {hole_z0_m:.6})))"
         );
         let loaded = load_sculta_script(&script, spec.id).unwrap();
-        let unit = loaded.resolve_units_and_scale(UnitMode::Meters, None).unwrap();
+        let unit = loaded
+            .resolve_units_and_scale(UnitMode::Meters, None)
+            .unwrap();
         let mm = loaded.scaled_to_mm(unit.scale_to_mm);
         let rep = mm.audit(voron, abs, &DfmOptions::default());
         assert_eq!(
@@ -269,9 +286,12 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_sculta() {
 
     let stl_bytes = export_mesh_bytes(&box_mm, "stl").unwrap();
     let obj_bytes = export_mesh_bytes(&box_mm, "obj").unwrap();
-    let glb_bytes =
-        sculta_core::export::write_glb_bytes_with_unit(&box_mm, true, sculta_core::Unit::Millimeter)
-            .unwrap();
+    let glb_bytes = sculta_core::export::write_glb_bytes_with_unit(
+        &box_mm,
+        true,
+        sculta_core::Unit::Millimeter,
+    )
+    .unwrap();
 
     let stl_path = dir.join("box.stl");
     let obj_path = dir.join("box.obj");
@@ -287,15 +307,38 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_sculta() {
 
     // Direct load_mesh_bytes & load_input_path for STL, OBJ, GLB, SCULTA
     for (label, loaded) in [
-        ("stl_bytes", load_mesh_bytes(&stl_bytes, "stl", "b").unwrap()),
-        ("obj_bytes", load_mesh_bytes(&obj_bytes, "obj", "b").unwrap()),
-        ("glb_bytes", load_mesh_bytes(&glb_bytes, "glb", "b").unwrap()),
-        ("stl_file", load_input_path(stl_path.to_str().unwrap()).unwrap()),
-        ("obj_file", load_input_path(obj_path.to_str().unwrap()).unwrap()),
-        ("glb_file", load_input_path(glb_path.to_str().unwrap()).unwrap()),
-        ("sculta_m_file", load_input_path(sculta_m_path.to_str().unwrap()).unwrap()),
+        (
+            "stl_bytes",
+            load_mesh_bytes(&stl_bytes, "stl", "b").unwrap(),
+        ),
+        (
+            "obj_bytes",
+            load_mesh_bytes(&obj_bytes, "obj", "b").unwrap(),
+        ),
+        (
+            "glb_bytes",
+            load_mesh_bytes(&glb_bytes, "glb", "b").unwrap(),
+        ),
+        (
+            "stl_file",
+            load_input_path(stl_path.to_str().unwrap()).unwrap(),
+        ),
+        (
+            "obj_file",
+            load_input_path(obj_path.to_str().unwrap()).unwrap(),
+        ),
+        (
+            "glb_file",
+            load_input_path(glb_path.to_str().unwrap()).unwrap(),
+        ),
+        (
+            "sculta_m_file",
+            load_input_path(sculta_m_path.to_str().unwrap()).unwrap(),
+        ),
     ] {
-        let unit = loaded.resolve_units_and_scale(UnitMode::Auto, None).unwrap();
+        let unit = loaded
+            .resolve_units_and_scale(UnitMode::Auto, None)
+            .unwrap();
         let mm = loaded.scaled_to_mm(unit.scale_to_mm);
         let sz = mm.aabb().size();
         assert!(
@@ -307,14 +350,22 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_sculta() {
 
     // --unit mm on mm-authored .sculta
     let sculta_mm = load_input_path(sculta_mm_path.to_str().unwrap()).unwrap();
-    let u_mm = sculta_mm.resolve_units_and_scale(UnitMode::Millimeters, None).unwrap();
+    let u_mm = sculta_mm
+        .resolve_units_and_scale(UnitMode::Millimeters, None)
+        .unwrap();
     assert!((u_mm.scale_to_mm - 1.0).abs() < 1e-9);
     let sz_mm = sculta_mm.scaled_to_mm(u_mm.scale_to_mm).aabb().size();
-    assert!((sz_mm.x - 40.0).abs() < 0.1 && (sz_mm.y - 30.0).abs() < 0.1 && (sz_mm.z - 20.0).abs() < 0.1);
+    assert!(
+        (sz_mm.x - 40.0).abs() < 0.1
+            && (sz_mm.y - 30.0).abs() < 0.1
+            && (sz_mm.z - 20.0).abs() < 0.1
+    );
 
     // --unit m --scale 2.0 must compose (1000 * 2.0 = 2000.0 -> 80x60x40 mm)
     let sculta_m = load_input_or_inline(sculta_m_path.to_str().unwrap()).unwrap();
-    let u_scaled = sculta_m.resolve_units_and_scale(UnitMode::Meters, Some(2.0)).unwrap();
+    let u_scaled = sculta_m
+        .resolve_units_and_scale(UnitMode::Meters, Some(2.0))
+        .unwrap();
     assert!((u_scaled.scale_to_mm - 2000.0).abs() < 1e-9);
     let sz_scaled = sculta_m.scaled_to_mm(u_scaled.scale_to_mm).aabb().size();
     assert!(
@@ -328,10 +379,16 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_sculta() {
     sub_m.translate(Vec3::new(0.0, 0.0, 0.01));
     let sub_stl = export_mesh_bytes(&sub_m, "stl").unwrap();
     let loaded_sub = load_mesh_bytes(&sub_stl, "stl", "sub").unwrap();
-    let u_sub = loaded_sub.resolve_units_and_scale(UnitMode::Auto, None).unwrap();
+    let u_sub = loaded_sub
+        .resolve_units_and_scale(UnitMode::Auto, None)
+        .unwrap();
     assert!((u_sub.scale_to_mm - 1000.0).abs() < 1e-9);
     let sz_sub = loaded_sub.scaled_to_mm(u_sub.scale_to_mm).aabb().size();
-    assert!((sz_sub.x - 40.0).abs() < 0.1 && (sz_sub.y - 30.0).abs() < 0.1 && (sz_sub.z - 20.0).abs() < 0.1);
+    assert!(
+        (sz_sub.x - 40.0).abs() < 0.1
+            && (sz_sub.y - 30.0).abs() < 0.1
+            && (sz_sub.z - 20.0).abs() < 0.1
+    );
 
     // Inline Sculta-Pipe fallback vs missing file error
     let inline = load_input_or_inline("x = box(0.02, 0.02, 0.02, z0=0)").unwrap();
@@ -356,7 +413,8 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_sculta() {
         "missing_dir/file",
         "./missing_box(1).sculta",
     ] {
-        let err = load_input_or_inline(missing).expect_err(&format!("expected Io error for {missing}"));
+        let err =
+            load_input_or_inline(missing).expect_err(&format!("expected Io error for {missing}"));
         assert!(
             matches!(err, sculta_print::PrintError::Io(ref io_err) if io_err.kind() == std::io::ErrorKind::NotFound),
             "expected NotFound for '{missing}', got: {err}"
@@ -372,7 +430,9 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_sculta() {
         .export_to_format_bytes("", p1s, pla, &Export3mfOptions::default())
         .unwrap_err();
     assert!(
-        noext_err.to_string().contains("unsupported output format '<none>'"),
+        noext_err
+            .to_string()
+            .contains("unsupported output format '<none>'"),
         "unexpected error: {noext_err}"
     );
 }
@@ -398,23 +458,37 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     let open_stl = export_mesh_bytes(&open_box, "stl").unwrap();
     let open_loaded = load_mesh_bytes(&open_stl, "stl", "open").unwrap();
     let open_rep = open_loaded.audit(x1c, pla, &DfmOptions::default());
-    assert_eq!(open_rep.checks.get("watertight").copied(), Some(DfmCheckStatus::Fail));
+    assert_eq!(
+        open_rep.checks.get("watertight").copied(),
+        Some(DfmCheckStatus::Fail)
+    );
     assert!(!open_rep.printable);
 
     // 2. Build volume + exclusion zones
     let cutter = load_sculta_script("p = box(0.254, 0.254, 0.010, z0=0)", "cutter").unwrap();
     let cutter_mm = cutter.scaled_to_mm(1000.0);
     let cutter_rep = cutter_mm.audit(p1s, pla, &DfmOptions::default());
-    assert_eq!(cutter_rep.checks.get("build_volume").copied(), Some(DfmCheckStatus::Fail));
+    assert_eq!(
+        cutter_rep.checks.get("build_volume").copied(),
+        Some(DfmCheckStatus::Fail)
+    );
 
     let span = load_sculta_script("p = box(0.320, 0.040, 0.020, z0=0)", "span").unwrap();
     let span_mm = span.scaled_to_mm(1000.0);
     assert_eq!(
-        span_mm.audit(h2d_single, pla, &DfmOptions::default()).checks.get("build_volume").copied(),
+        span_mm
+            .audit(h2d_single, pla, &DfmOptions::default())
+            .checks
+            .get("build_volume")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
     assert_eq!(
-        span_mm.audit(h2d_dual, pla, &DfmOptions::default()).checks.get("build_volume").copied(),
+        span_mm
+            .audit(h2d_dual, pla, &DfmOptions::default())
+            .checks
+            .get("build_volume")
+            .copied(),
         Some(DfmCheckStatus::Fail)
     );
 
@@ -424,11 +498,19 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     let cone70_stl = export_mesh_bytes(&cone70, "stl").unwrap();
     let cone70_loaded = load_mesh_bytes(&cone70_stl, "stl", "cone70").unwrap();
     assert_eq!(
-        cone70_loaded.audit(a1_mini, pla, &DfmOptions::default()).checks.get("overhangs").copied(),
+        cone70_loaded
+            .audit(a1_mini, pla, &DfmOptions::default())
+            .checks
+            .get("overhangs")
+            .copied(),
         Some(DfmCheckStatus::Fail)
     );
     assert_eq!(
-        cone70_loaded.audit(fuse, pa12, &DfmOptions::default()).checks.get("overhangs").copied(),
+        cone70_loaded
+            .audit(fuse, pa12, &DfmOptions::default())
+            .checks
+            .get("overhangs")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
 
@@ -437,7 +519,11 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     let cone48_stl = export_mesh_bytes(&cone48, "stl").unwrap();
     let cone48_loaded = load_mesh_bytes(&cone48_stl, "stl", "cone48").unwrap();
     assert_ne!(
-        cone48_loaded.audit(a1, pla, &DfmOptions::default()).checks.get("overhangs").copied(),
+        cone48_loaded
+            .audit(a1, pla, &DfmOptions::default())
+            .checks
+            .get("overhangs")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
     let mk4s_opts = DfmOptions {
@@ -445,7 +531,11 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
         ..Default::default()
     };
     assert_eq!(
-        cone48_loaded.audit(mk4s, pla, &mk4s_opts).checks.get("overhangs").copied(),
+        cone48_loaded
+            .audit(mk4s, pla, &mk4s_opts)
+            .checks
+            .get("overhangs")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
 
@@ -455,7 +545,9 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
         "island",
     )
     .unwrap();
-    let island_rep = island.scaled_to_mm(1000.0).audit(x1c, pla, &DfmOptions::default());
+    let island_rep = island
+        .scaled_to_mm(1000.0)
+        .audit(x1c, pla, &DfmOptions::default());
     assert_eq!(
         island_rep.checks.get("floating_islands").copied(),
         Some(DfmCheckStatus::Fail)
@@ -468,7 +560,12 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     )
     .unwrap();
     assert_eq!(
-        arch_12.scaled_to_mm(1000.0).audit(x1c, pla, &DfmOptions::default()).checks.get("bridges").copied(),
+        arch_12
+            .scaled_to_mm(1000.0)
+            .audit(x1c, pla, &DfmOptions::default())
+            .checks
+            .get("bridges")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
 
@@ -478,19 +575,41 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     )
     .unwrap();
     assert_eq!(
-        cantilever.scaled_to_mm(1000.0).audit(a1_mini, pla, &DfmOptions::default()).checks.get("bridges").copied(),
+        cantilever
+            .scaled_to_mm(1000.0)
+            .audit(a1_mini, pla, &DfmOptions::default())
+            .checks
+            .get("bridges")
+            .copied(),
         Some(DfmCheckStatus::Fail)
     );
 
     // 6. Wall thickness (0.3 mm fails, 2.0 mm passes)
-    let thin = load_sculta_script("p = box(0.03, 0.03, 0.02, z0=0) | shell(0.0003, open_top=true)", "thin").unwrap();
+    let thin = load_sculta_script(
+        "p = box(0.03, 0.03, 0.02, z0=0) | shell(0.0003, open_top=true)",
+        "thin",
+    )
+    .unwrap();
     assert_eq!(
-        thin.scaled_to_mm(1000.0).audit(x1c, pla, &DfmOptions::default()).checks.get("wall_thickness").copied(),
+        thin.scaled_to_mm(1000.0)
+            .audit(x1c, pla, &DfmOptions::default())
+            .checks
+            .get("wall_thickness")
+            .copied(),
         Some(DfmCheckStatus::Fail)
     );
-    let thick = load_sculta_script("p = box(0.03, 0.03, 0.02, z0=0) | shell(0.002, open_top=true)", "thick").unwrap();
+    let thick = load_sculta_script(
+        "p = box(0.03, 0.03, 0.02, z0=0) | shell(0.002, open_top=true)",
+        "thick",
+    )
+    .unwrap();
     assert_eq!(
-        thick.scaled_to_mm(1000.0).audit(x1c, pla, &DfmOptions::default()).checks.get("wall_thickness").copied(),
+        thick
+            .scaled_to_mm(1000.0)
+            .audit(x1c, pla, &DfmOptions::default())
+            .checks
+            .get("wall_thickness")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
 
@@ -502,11 +621,19 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     .unwrap();
     let tip_mm = tip.scaled_to_mm(1000.0);
     assert_eq!(
-        tip_mm.audit(a1_mini, pla, &DfmOptions::default()).checks.get("bed_adhesion").copied(),
+        tip_mm
+            .audit(a1_mini, pla, &DfmOptions::default())
+            .checks
+            .get("bed_adhesion")
+            .copied(),
         Some(DfmCheckStatus::Fail)
     );
     assert_eq!(
-        tip_mm.audit(fuse, pa12, &DfmOptions::default()).checks.get("bed_adhesion").copied(),
+        tip_mm
+            .audit(fuse, pa12, &DfmOptions::default())
+            .checks
+            .get("bed_adhesion")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
 
@@ -517,7 +644,12 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     )
     .unwrap();
     assert_eq!(
-        collide.scaled_to_mm(1000.0).audit(x1c, pla, &DfmOptions::default()).checks.get("clearance").copied(),
+        collide
+            .scaled_to_mm(1000.0)
+            .audit(x1c, pla, &DfmOptions::default())
+            .checks
+            .get("clearance")
+            .copied(),
         Some(DfmCheckStatus::Fail)
     );
     let gap_03 = load_sculta_script(
@@ -526,7 +658,12 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     )
     .unwrap();
     assert_ne!(
-        gap_03.scaled_to_mm(1000.0).audit(fuse, pa12, &DfmOptions::default()).checks.get("clearance").copied(),
+        gap_03
+            .scaled_to_mm(1000.0)
+            .audit(fuse, pa12, &DfmOptions::default())
+            .checks
+            .get("clearance")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
     let gap_08 = load_sculta_script(
@@ -535,7 +672,12 @@ fn test_all_9_dfm_checks_pass_and_fail_e2e() {
     )
     .unwrap();
     assert_eq!(
-        gap_08.scaled_to_mm(1000.0).audit(fuse, pa12, &DfmOptions::default()).checks.get("clearance").copied(),
+        gap_08
+            .scaled_to_mm(1000.0)
+            .audit(fuse, pa12, &DfmOptions::default())
+            .checks
+            .get("clearance")
+            .copied(),
         Some(DfmCheckStatus::Pass)
     );
 
@@ -580,7 +722,9 @@ fn test_heatmap_orient_3mf_deflate_and_step_e2e() {
     assert_ne!(clean_png, bad_png);
 
     // 2. Auto-orient flips upside-down T-bracket cleanly to z0=0 & printable
-    let (oriented, orient_res) = bad.auto_orient_mm(x1c, pla, &DfmOptions::default()).unwrap();
+    let (oriented, orient_res) = bad
+        .auto_orient_mm(x1c, pla, &DfmOptions::default())
+        .unwrap();
     assert!(orient_res.rotated_from_input);
     assert!(orient_res.report.printable);
     assert!(oriented.aabb().min.z.abs() < 1e-6);
@@ -594,18 +738,27 @@ fn test_heatmap_orient_3mf_deflate_and_step_e2e() {
     .scaled_to_mm(1000.0);
     assert_eq!(multi.part_count(), 2);
     let before_rep = multi.audit(p1s, pla, &DfmOptions::default());
-    let (multi_oriented, multi_orient_res) = multi.auto_orient_mm(p1s, pla, &DfmOptions::default()).unwrap();
+    let (multi_oriented, multi_orient_res) = multi
+        .auto_orient_mm(p1s, pla, &DfmOptions::default())
+        .unwrap();
     assert_eq!(multi_oriented.part_count(), 2);
     assert!(multi_oriented.aabb().min.z.abs() < 1e-6);
     assert_eq!(
         before_rep.stats.min_part_clearance_mm.is_some(),
-        multi_orient_res.report.stats.min_part_clearance_mm.is_some()
+        multi_orient_res
+            .report
+            .stats
+            .min_part_clearance_mm
+            .is_some()
     );
     if let (Some(c0), Some(c1)) = (
         before_rep.stats.min_part_clearance_mm,
         multi_orient_res.report.stats.min_part_clearance_mm,
     ) {
-        assert!((c0 - c1).abs() < 0.05, "rigid multi-part orient altered clearance: {c0} vs {c1}");
+        assert!(
+            (c0 - c1).abs() < 0.05,
+            "rigid multi-part orient altered clearance: {c0} vs {c1}"
+        );
     }
 
     // 4. Multi-part multi-color .3mf Deflate export & mm .step export

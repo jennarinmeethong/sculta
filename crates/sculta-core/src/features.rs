@@ -68,7 +68,11 @@ impl MeshFeatures {
     pub fn summary(&self, name: &str, unit: Unit) -> String {
         #[inline]
         fn z0(v: f64) -> f64 {
-            if v.abs() < 5e-4 { 0.0 } else { v }
+            if v.abs() < 5e-4 {
+                0.0
+            } else {
+                v
+            }
         }
         let sym_str = {
             let mut s = String::new();
@@ -161,7 +165,12 @@ impl MeshFeatures {
             lines.push(format!("  cylinders({}){extra}:", self.cylinders.len()));
             for c in self.cylinders.iter().take(shown) {
                 let axis_desc = if c.axis_label == "oblique" {
-                    format!("[{:.2},{:.2},{:.2}]", z0(c.axis[0]), z0(c.axis[1]), z0(c.axis[2]))
+                    format!(
+                        "[{:.2},{:.2},{:.2}]",
+                        z0(c.axis[0]),
+                        z0(c.axis[1]),
+                        z0(c.axis[2])
+                    )
                 } else {
                     c.axis_label.clone()
                 };
@@ -218,9 +227,17 @@ fn canonical_axis(a: Vec3) -> Vec3 {
     // Canonical sign: make the largest-magnitude component positive (tie-break Z > Y > X).
     let (ax, ay, az) = (u.x.abs(), u.y.abs(), u.z.abs());
     let sign = if az >= ay && az >= ax {
-        if u.z < 0.0 { -1.0 } else { 1.0 }
+        if u.z < 0.0 {
+            -1.0
+        } else {
+            1.0
+        }
     } else if ay >= ax {
-        if u.y < 0.0 { -1.0 } else { 1.0 }
+        if u.y < 0.0 {
+            -1.0
+        } else {
+            1.0
+        }
     } else if u.x < 0.0 {
         -1.0
     } else {
@@ -630,9 +647,13 @@ fn detect_cylinders(
     let np = patches.len();
     let mut patch_adj: Vec<Vec<usize>> = vec![Vec::new(); np];
     for (fi, nbs) in face_adj.iter().enumerate() {
-        let Some(pa) = patch_of_face[fi] else { continue };
+        let Some(pa) = patch_of_face[fi] else {
+            continue;
+        };
         for &nb in nbs {
-            let Some(pb) = patch_of_face[nb] else { continue };
+            let Some(pb) = patch_of_face[nb] else {
+                continue;
+            };
             if pa != pb {
                 patch_adj[pa].push(pb);
             }
@@ -725,7 +746,10 @@ fn detect_cylinders(
         };
 
         // Re-verify all patches remain perpendicular to the refined axis.
-        if cluster.iter().any(|&p| patches[p].normal.dot(axis).abs() > 0.06) {
+        if cluster
+            .iter()
+            .any(|&p| patches[p].normal.dot(axis).abs() > 0.06)
+        {
             continue;
         }
 
@@ -829,7 +853,9 @@ fn detect_cylinders(
                     continue;
                 }
                 let n_ax = patches[nb].normal.dot(axis);
-                if n_ax.abs() > 0.06 && patches[pid].normal.dot(patches[nb].normal) >= smooth_tilt_cos {
+                if n_ax.abs() > 0.06
+                    && patches[pid].normal.dot(patches[nb].normal) >= smooth_tilt_cos
+                {
                     has_tilted = true;
                     let dt = (patches[nb].centroid - patches[pid].centroid).dot(axis);
                     let bend = n_ax * if dt >= 0.0 { 1.0 } else { -1.0 };
@@ -913,7 +939,8 @@ fn detect_cylinders(
                 let d_c = p.centroid - center;
                 let radial_vec = d_c - axis * d_c.dot(axis);
                 let sign = radial_vec.dot(p.normal);
-                let matches_kind = (c.kind == "bore" && sign < 0.0) || (c.kind == "boss" && sign > 0.0);
+                let matches_kind =
+                    (c.kind == "bore" && sign < 0.0) || (c.kind == "boss" && sign > 0.0);
                 if matches_kind {
                     claimed[pid] = true;
                     c.face_count += p.faces.len();
@@ -1323,7 +1350,12 @@ pub fn extract_features(mesh: &PolyMesh) -> MeshFeatures {
     let face_valid: Vec<bool> = mesh
         .faces
         .iter()
-        .map(|f| f.verts.len() >= 3 && f.verts.iter().all(|&vi| vi < nv && mesh.verts[vi].is_finite()))
+        .map(|f| {
+            f.verts.len() >= 3
+                && f.verts
+                    .iter()
+                    .all(|&vi| vi < nv && mesh.verts[vi].is_finite())
+        })
         .collect();
 
     let mut bb = Aabb::empty();
@@ -1346,20 +1378,46 @@ pub fn extract_features(mesh: &PolyMesh) -> MeshFeatures {
     }
 
     let face_n: Vec<Vec3> = (0..nf)
-        .map(|fi| if face_valid[fi] { mesh.face_normal(fi) } else { Vec3::ZERO })
+        .map(|fi| {
+            if face_valid[fi] {
+                mesh.face_normal(fi)
+            } else {
+                Vec3::ZERO
+            }
+        })
         .collect();
     let face_a: Vec<f64> = (0..nf)
-        .map(|fi| if face_valid[fi] { mesh.face_area(fi) } else { 0.0 })
+        .map(|fi| {
+            if face_valid[fi] {
+                mesh.face_area(fi)
+            } else {
+                0.0
+            }
+        })
         .collect();
     let face_c: Vec<Vec3> = (0..nf)
-        .map(|fi| if face_valid[fi] { mesh.face_centroid(fi) } else { Vec3::ZERO })
+        .map(|fi| {
+            if face_valid[fi] {
+                mesh.face_centroid(fi)
+            } else {
+                Vec3::ZERO
+            }
+        })
         .collect();
     let total_area: f64 = face_a.iter().filter(|a| a.is_finite()).sum();
 
     let face_adj = build_face_adjacency(mesh, &face_valid);
-    let (patches, patch_of_face) = segment_coplanar_patches(mesh, &face_n, &face_a, &face_c, &face_adj, diag);
-    let (cylinders, claimed_by_cyl) =
-        detect_cylinders(mesh, &patches, &patch_of_face, &face_adj, &face_valid, &face_c, diag);
+    let (patches, patch_of_face) =
+        segment_coplanar_patches(mesh, &face_n, &face_a, &face_c, &face_adj, diag);
+    let (cylinders, claimed_by_cyl) = detect_cylinders(
+        mesh,
+        &patches,
+        &patch_of_face,
+        &face_adj,
+        &face_valid,
+        &face_c,
+        diag,
+    );
 
     let area_floor = (total_area * 1e-5).max(1e-10);
     let mut planes: Vec<PlanarRegion> = patches
@@ -1402,8 +1460,15 @@ pub fn extract_features(mesh: &PolyMesh) -> MeshFeatures {
         })
         .collect();
     let symmetry = detect_symmetry(mesh, &face_valid, &face_a, &surface_c, &bb, diag);
-    let wall_thickness =
-        estimate_wall_thickness(mesh, &face_valid, &face_n, &face_a, &surface_c, total_area, diag);
+    let wall_thickness = estimate_wall_thickness(
+        mesh,
+        &face_valid,
+        &face_n,
+        &face_a,
+        &surface_c,
+        total_area,
+        diag,
+    );
 
     MeshFeatures {
         bbox_min: bb.min.to_array(),

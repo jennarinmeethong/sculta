@@ -9,7 +9,11 @@ fn long_threads_keep_full_resolution() {
     assert_eq!(thread_ring_count(86.0), 688); // was capped at 128 (1.5 rings per pitch)
     assert_eq!(thread_ring_count(1e6), THREAD_MAX_RINGS);
     let t = make_thread(4.4, 5.0, 1.0, 86.0, 28, 1).unwrap();
-    assert!(t.verts.len() >= 689 * 28, "8 rings per pitch kept: {} verts", t.verts.len());
+    assert!(
+        t.verts.len() >= 689 * 28,
+        "8 rings per pitch kept: {} verts",
+        t.verts.len()
+    );
     assert!(sculta_core::MeshInvariants::compute(&t).watertight);
     // beyond 256 turns: still builds, but warns loudly
     let mut s = Scene::new();

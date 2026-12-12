@@ -157,20 +157,11 @@ fn cmd_inspect_step(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
             summary.colors.len()
         );
         for s in &summary.solids {
-            let surfs: Vec<String> = s
-                .surfaces
-                .iter()
-                .map(|(k, v)| format!("{k}={v}"))
-                .collect();
+            let surfs: Vec<String> = s.surfaces.iter().map(|(k, v)| format!("{k}={v}")).collect();
             let col = s
                 .color
                 .as_ref()
-                .map(|c| {
-                    format!(
-                        " color=({:.2},{:.2},{:.2})",
-                        c.rgb[0], c.rgb[1], c.rgb[2]
-                    )
-                })
+                .map(|c| format!(" color=({:.2},{:.2},{:.2})", c.rgb[0], c.rgb[1], c.rgb[2]))
                 .unwrap_or_default();
             println!(
                 "  - {} (faces={}{}): {}",
@@ -403,11 +394,7 @@ fn cmd_fit(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
         );
         println!(
             "  Hole  {}: {:+.1} .. {:+.1} um ({:.4} .. {:.4} mm)",
-            fit.hole.symbol,
-            fit.hole.lower_um,
-            fit.hole.upper_um,
-            fit.hole.min_mm,
-            fit.hole.max_mm
+            fit.hole.symbol, fit.hole.lower_um, fit.hole.upper_um, fit.hole.min_mm, fit.hole.max_mm
         );
         println!(
             "  Shaft {}: {:+.1} .. {:+.1} um ({:.4} .. {:.4} mm)",
@@ -550,8 +537,8 @@ fn cmd_params(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
     }
 
     let path = input.ok_or_else(|| CliErr::usage("missing <script.sculta>"))?;
-    let script =
-        std::fs::read_to_string(&path).map_err(|e| CliErr::runtime(format!("read '{path}': {e}")))?;
+    let script = std::fs::read_to_string(&path)
+        .map_err(|e| CliErr::runtime(format!("read '{path}': {e}")))?;
     let baseline = extract_params(&script);
     let deltas = diff_params(&baseline, &overrides);
 
@@ -602,7 +589,10 @@ fn cmd_params(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
             deltas.len()
         );
         for d in &deltas {
-            println!("  {} : {} -> {} ({:+.3})", d.name, d.baseline, d.current, d.delta);
+            println!(
+                "  {} : {} -> {} ({:+.3})",
+                d.name, d.baseline, d.current, d.delta
+            );
         }
         if let Some((out_p, written)) = exported {
             println!("Wrote {out_p} ({written} bytes)");
@@ -671,7 +661,10 @@ fn cmd_probe(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
     } else {
         let surf_desc = match &hit.surface {
             ProbedSurfaceKind::Plane { normal } => {
-                format!("Plane n=({:.2},{:.2},{:.2})", normal[0], normal[1], normal[2])
+                format!(
+                    "Plane n=({:.2},{:.2},{:.2})",
+                    normal[0], normal[1], normal[2]
+                )
             }
             ProbedSurfaceKind::Cylinder {
                 diameter,

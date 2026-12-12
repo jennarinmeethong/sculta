@@ -212,7 +212,12 @@ impl Bvh4 {
         mid
     }
 
-    fn range_aabb(indices: &[u32], start: usize, end: usize, aabb_of: &impl Fn(usize) -> Aabb) -> Aabb {
+    fn range_aabb(
+        indices: &[u32],
+        start: usize,
+        end: usize,
+        aabb_of: &impl Fn(usize) -> Aabb,
+    ) -> Aabb {
         let mut bb = Aabb::empty();
         for &idx in &indices[start..end] {
             let tbb = aabb_of(idx as usize);
@@ -266,8 +271,7 @@ impl Bvh4 {
                 node.count[lane] = len as u32;
                 Self::range_aabb(indices, lo, hi, aabb_of)
             } else {
-                let (c_idx, c_bb) =
-                    Self::build_rec(nodes, indices, lo, hi, aabb_of, center_key_of);
+                let (c_idx, c_bb) = Self::build_rec(nodes, indices, lo, hi, aabb_of, center_key_of);
                 node.child[lane] = c_idx;
                 node.count[lane] = 0;
                 c_bb
@@ -561,8 +565,10 @@ impl Bvh4 {
             return;
         };
 
-        let use_simd =
-            self.f32_dist_safe && coords_fit_f32(origin) && pad.is_finite() && pad.abs() <= F32_DIST_SAFE_LIMIT;
+        let use_simd = self.f32_dist_safe
+            && coords_fit_f32(origin)
+            && pad.is_finite()
+            && pad.abs() <= F32_DIST_SAFE_LIMIT;
         let zero = F32x4::splat(0.0);
         let all_true = zero.ge(zero);
 
@@ -807,11 +813,7 @@ mod tests {
                 }
             })
             .collect();
-        let bvh = Bvh4::build(
-            boxes.len(),
-            |i| boxes[i],
-            |i| boxes[i].min + boxes[i].max,
-        );
+        let bvh = Bvh4::build(boxes.len(), |i| boxes[i], |i| boxes[i].min + boxes[i].max);
 
         let q = Aabb {
             min: Vec3::new(-2.1, -1.8, -3.0),

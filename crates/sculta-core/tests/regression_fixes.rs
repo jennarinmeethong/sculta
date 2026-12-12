@@ -4,7 +4,9 @@ use sculta_core::import::read_glb_bytes;
 use sculta_core::math::Vec3;
 use sculta_core::mesh::{Material, PolyMesh};
 use sculta_core::primitives::{make_box, make_cylinder};
-use sculta_core::render::{render_blueprint_svg_string, render_quad_png_bytes, render_view_png_bytes};
+use sculta_core::render::{
+    render_blueprint_svg_string, render_quad_png_bytes, render_view_png_bytes,
+};
 use sculta_core::uv::unwrap_lscm;
 use std::sync::Arc;
 use std::time::Instant;
@@ -14,9 +16,11 @@ fn parse_glb(bytes: &[u8]) -> (serde_json::Value, &[u8]) {
     let json: serde_json::Value =
         serde_json::from_slice(&bytes[20..20 + json_len]).expect("valid glb json");
     let bin_hdr = 20 + json_len;
-    let bin_len =
-        u32::from_le_bytes(bytes[bin_hdr..bin_hdr + 4].try_into().expect("4-byte bin len"))
-            as usize;
+    let bin_len = u32::from_le_bytes(
+        bytes[bin_hdr..bin_hdr + 4]
+            .try_into()
+            .expect("4-byte bin len"),
+    ) as usize;
     let bin = &bytes[bin_hdr + 8..bin_hdr + 8 + bin_len];
     (json, bin)
 }
@@ -113,22 +117,30 @@ fn test_glb_unconditional_welding_per_prim_compaction_and_u16_indices() {
     // Distinct per-primitive vertex attribute accessors (no cross-material sharing)
     let pos0 = prims[0]["attributes"]["POSITION"].as_u64().unwrap();
     let pos1 = prims[1]["attributes"]["POSITION"].as_u64().unwrap();
-    assert_ne!(pos0, pos1, "primitives must have compacted independent POSITION buffers");
+    assert_ne!(
+        pos0, pos1,
+        "primitives must have compacted independent POSITION buffers"
+    );
 
     // Both primitives use u16 (5123) indices and weld vertices (< 3 * tris)
     for prim in prims {
         let idx_acc = &json["accessors"][prim["indices"].as_u64().unwrap() as usize];
         assert_eq!(idx_acc["componentType"].as_u64().unwrap(), 5123);
-        let pos_cnt = json["accessors"][prim["attributes"]["POSITION"].as_u64().unwrap() as usize]["count"]
+        let pos_cnt = json["accessors"][prim["attributes"]["POSITION"].as_u64().unwrap() as usize]
+            ["count"]
             .as_u64()
             .unwrap();
         let idx_cnt = idx_acc["count"].as_u64().unwrap();
-        assert!(pos_cnt < idx_cnt, "raw GLB vertices should be welded ({pos_cnt} vs {idx_cnt})");
+        assert!(
+            pos_cnt < idx_cnt,
+            "raw GLB vertices should be welded ({pos_cnt} vs {idx_cnt})"
+        );
     }
 
     // Scene GLB export also welds, compacts per-prim, and uses u16 indices
     let arc_a = Arc::new(a);
-    let sglb = write_scene_glb_bytes(&[("prop", &arc_a, [0.0, 0.0, 0.0])], true).expect("scene glb");
+    let sglb =
+        write_scene_glb_bytes(&[("prop", &arc_a, [0.0, 0.0, 0.0])], true).expect("scene glb");
     let (sjson, _) = parse_glb(&sglb);
     let sprims = sjson["meshes"][0]["primitives"].as_array().unwrap();
     assert_eq!(sprims.len(), 2);
@@ -160,17 +172,27 @@ fn test_uv_unwrap_deterministic_zero_inversions_and_elongated_packing() {
     post1.translate(Vec3::new(-3.4, 0.0, 0.445));
     let mut post2 = make_cylinder(0.032, 0.35, 12, 3);
     post2.translate(Vec3::new(3.4, 0.0, 0.195));
-    let m1 = sculta_core::boolean::boolean_op(&bar, &post1, sculta_core::boolean::BoolOp::Union, None, 4)
-        .expect("union 1");
-    let base = sculta_core::boolean::boolean_op(&m1, &post2, sculta_core::boolean::BoolOp::Union, None, 5)
-        .expect("union 2");
+    let m1 = sculta_core::boolean::boolean_op(
+        &bar,
+        &post1,
+        sculta_core::boolean::BoolOp::Union,
+        None,
+        4,
+    )
+    .expect("union 1");
+    let base =
+        sculta_core::boolean::boolean_op(&m1, &post2, sculta_core::boolean::BoolOp::Union, None, 5)
+            .expect("union 2");
 
     let mut run1 = base.clone();
     let stats1 = unwrap_lscm(&mut run1, 45.0, 0.01).expect("unwrap run1");
     let mut run2 = base;
     let stats2 = unwrap_lscm(&mut run2, 45.0, 0.01).expect("unwrap run2");
 
-    assert_eq!(stats1.charts, stats2.charts, "chart count must be deterministic");
+    assert_eq!(
+        stats1.charts, stats2.charts,
+        "chart count must be deterministic"
+    );
     assert!((stats1.utilization - stats2.utilization).abs() < 1e-12);
     assert_eq!(stats1.inverted_tris, 0, "expected zero inverted UV tris");
     // Longest single indivisible quad on the middle ramp is 3.04m while total surface area is ~2.53 m^2,
@@ -220,11 +242,21 @@ fn test_renderer_per_view_tight_framing_on_elongated_prop() {
     for view in ["quad", "front", "back", "right", "left", "top", "iso"] {
         let bytes = render_view_png_bytes(&beam, 256, view).expect(view);
         assert_eq!(&bytes[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
-        assert!(bytes.len() > 1500, "view '{view}' PNG too small ({} bytes)", bytes.len());
+        assert!(
+            bytes.len() > 1500,
+            "view '{view}' PNG too small ({} bytes)",
+            bytes.len()
+        );
         rendered.push(bytes);
     }
-    assert_ne!(rendered[1], rendered[3], "front and right views of 20:1 beam must differ");
-    assert_ne!(rendered[1], rendered[6], "front and iso views of 20:1 beam must differ");
+    assert_ne!(
+        rendered[1], rendered[3],
+        "front and right views of 20:1 beam must differ"
+    );
+    assert_ne!(
+        rendered[1], rendered[6],
+        "front and iso views of 20:1 beam must differ"
+    );
     let svg = render_blueprint_svg_string(&beam, "beam").expect("svg");
     assert!(svg.contains("8.000 m"));
     assert!(svg.contains("0.400 m"));
@@ -248,7 +280,11 @@ fn test_sweep_and_prune_many_disjoint_shells_fast_and_accurate() {
     let ov = has_overlapping_components(&grid);
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     assert!(!ov, "disjoint 1,000-shell grid must not report overlap");
-    let max_ms = if cfg!(debug_assertions) { 2000.0 } else { 250.0 };
+    let max_ms = if cfg!(debug_assertions) {
+        2000.0
+    } else {
+        250.0
+    };
     assert!(
         elapsed_ms < max_ms,
         "1,000-shell overlap check took too long: {elapsed_ms:.2} ms (limit {max_ms:.0} ms)"
@@ -301,7 +337,11 @@ fn test_glb_omits_unused_texcoord0_and_welds_smooth_vertices_without_45deg_split
                             + (n_raw[2] as f64).powi(2))
                         .sqrt();
                         if l > 1e-6 {
-                            [(n_raw[0] as f64 / l) as f32, (n_raw[1] as f64 / l) as f32, (n_raw[2] as f64 / l) as f32]
+                            [
+                                (n_raw[0] as f64 / l) as f32,
+                                (n_raw[1] as f64 / l) as f32,
+                                (n_raw[2] as f64 / l) as f32,
+                            ]
                         } else {
                             [fb.x as f32, fb.z as f32, (-fb.y) as f32]
                         }
@@ -341,7 +381,10 @@ fn test_glb_omits_unused_texcoord0_and_welds_smooth_vertices_without_45deg_split
         let (json, _bin) = parse_glb(&glb);
         let prim = &json["meshes"][0]["primitives"][0];
         let attrs = prim["attributes"].as_object().unwrap();
-        assert!(attrs.get("TEXCOORD_0").is_none(), "{label}: untextured GLB must omit TEXCOORD_0");
+        assert!(
+            attrs.get("TEXCOORD_0").is_none(),
+            "{label}: untextured GLB must omit TEXCOORD_0"
+        );
         assert!(attrs.contains_key("POSITION") && attrs.contains_key("NORMAL"));
         let pos_cnt = json["accessors"][attrs["POSITION"].as_u64().unwrap() as usize]["count"]
             .as_u64()
@@ -361,15 +404,24 @@ fn test_glb_omits_unused_texcoord0_and_welds_smooth_vertices_without_45deg_split
     let arc_box = Arc::new(unwrapped_box);
 
     let sglb = write_scene_glb_bytes(
-        &[("smooth_sphere", &arc_sphere, [0.0, 0.0, 0.0]), ("uv_box", &arc_box, [3.0, 0.0, 0.0])],
+        &[
+            ("smooth_sphere", &arc_sphere, [0.0, 0.0, 0.0]),
+            ("uv_box", &arc_box, [3.0, 0.0, 0.0]),
+        ],
         true,
     )
     .expect("scene glb");
     let (sjson, _) = parse_glb(&sglb);
     let sphere_prim = &sjson["meshes"][0]["primitives"][0]["attributes"];
     let box_prim = &sjson["meshes"][1]["primitives"][0]["attributes"];
-    assert!(sphere_prim.get("TEXCOORD_0").is_none(), "untextured scene mesh must omit TEXCOORD_0");
-    assert!(box_prim.get("TEXCOORD_0").is_some(), "unwrapped scene mesh must keep TEXCOORD_0");
+    assert!(
+        sphere_prim.get("TEXCOORD_0").is_none(),
+        "untextured scene mesh must omit TEXCOORD_0"
+    );
+    assert!(
+        box_prim.get("TEXCOORD_0").is_some(),
+        "unwrapped scene mesh must keep TEXCOORD_0"
+    );
 
     // 3. Mixed partial-UV primitive group still emits a valid TEXCOORD_0 accessor matching POSITION count
     let mut mixed = make_box(1.0, 1.0, 1.0, 4);
@@ -377,9 +429,16 @@ fn test_glb_omits_unused_texcoord0_and_welds_smooth_vertices_without_45deg_split
     let mglb = write_glb_bytes(&mixed, true).expect("mixed uv glb");
     let (mjson, _) = parse_glb(&mglb);
     let mattrs = &mjson["meshes"][0]["primitives"][0]["attributes"];
-    let mpos = mjson["accessors"][mattrs["POSITION"].as_u64().unwrap() as usize]["count"].as_u64().unwrap();
-    let muv = mjson["accessors"][mattrs["TEXCOORD_0"].as_u64().unwrap() as usize]["count"].as_u64().unwrap();
-    assert_eq!(mpos, muv, "mixed-UV primitive TEXCOORD_0 count must match POSITION count");
+    let mpos = mjson["accessors"][mattrs["POSITION"].as_u64().unwrap() as usize]["count"]
+        .as_u64()
+        .unwrap();
+    let muv = mjson["accessors"][mattrs["TEXCOORD_0"].as_u64().unwrap() as usize]["count"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        mpos, muv,
+        "mixed-UV primitive TEXCOORD_0 count must match POSITION count"
+    );
 }
 
 #[test]
@@ -403,10 +462,14 @@ fn test_auto_smooth_default_propagation_and_smooth_render() {
     let flat_glb = write_glb_bytes(&flat_sphere, true).expect("flat glb");
     let (sjson, _) = parse_glb(&smooth_glb);
     let (fjson, _) = parse_glb(&flat_glb);
-    let smooth_v = sjson["accessors"][sjson["meshes"][0]["primitives"][0]["attributes"]["POSITION"].as_u64().unwrap() as usize]["count"]
+    let smooth_v = sjson["accessors"][sjson["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+        .as_u64()
+        .unwrap() as usize]["count"]
         .as_u64()
         .unwrap();
-    let flat_v = fjson["accessors"][fjson["meshes"][0]["primitives"][0]["attributes"]["POSITION"].as_u64().unwrap() as usize]["count"]
+    let flat_v = fjson["accessors"][fjson["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+        .as_u64()
+        .unwrap() as usize]["count"]
         .as_u64()
         .unwrap();
     assert!(
@@ -527,7 +590,11 @@ fn test_concave_loft_alignment_hollow_loft_and_3d_sheet() {
         .collect();
     let canopy = make_sheet(&open_grid, 0.03, false, 3).expect("open 3D sheet");
     let inv_canopy = MeshInvariants::compute(&canopy);
-    assert!(inv_canopy.watertight && inv_canopy.non_manifold_edges == 0 && inv_canopy.boundary_edges == 0);
+    assert!(
+        inv_canopy.watertight
+            && inv_canopy.non_manifold_edges == 0
+            && inv_canopy.boundary_edges == 0
+    );
     assert_eq!(inv_canopy.genus, 0);
     assert!(inv_canopy.signed_volume > 0.0);
     assert!(!has_self_intersections(&canopy));
@@ -564,7 +631,10 @@ fn remeshing_a_distant_box_preserves_its_volume_and_winding() {
     let translated = sculta_core::remesh::remesh_voxel(&mesh, 0.15, 1).unwrap();
     let reference_volume = sculta_core::MeshInvariants::compute(&reference).signed_volume;
     let translated_volume = sculta_core::MeshInvariants::compute(&translated).signed_volume;
-    assert!((translated_volume - reference_volume).abs() < 1e-6, "{translated_volume} vs {reference_volume}");
+    assert!(
+        (translated_volume - reference_volume).abs() < 1e-6,
+        "{translated_volume} vs {reference_volume}"
+    );
 
     mesh.translate(Vec3::splat(1e8));
     assert!((mesh.signed_volume() - 1.0).abs() < 1e-9);
@@ -576,22 +646,43 @@ fn remeshing_a_distant_box_preserves_its_volume_and_winding() {
 /// transform maps the integer or normalized grid back to metres (gltfpack and
 /// gltf-transform `quantize` both write this layout).
 fn quantized_box_glb(component_type: u32, normalized: bool, corner: [f64; 2]) -> Vec<u8> {
-    let faces: [[u16; 3]; 12] = [[0,2,1],[1,2,3],[4,5,6],[5,7,6],[0,1,4],[1,5,4],[2,6,3],[3,6,7],[0,4,2],[2,4,6],[1,3,5],[3,7,5]];
+    let faces: [[u16; 3]; 12] = [
+        [0, 2, 1],
+        [1, 2, 3],
+        [4, 5, 6],
+        [5, 7, 6],
+        [0, 1, 4],
+        [1, 5, 4],
+        [2, 6, 3],
+        [3, 6, 7],
+        [0, 4, 2],
+        [2, 4, 6],
+        [1, 3, 5],
+        [3, 7, 5],
+    ];
     let mut bin: Vec<u8> = Vec::new();
-    for x in corner { for y in corner { for z in corner {
-        for c in [x, y, z] {
-            match component_type {
-                5120 => bin.push(c as i8 as u8),
-                5121 => bin.push(c as u8),
-                5122 => bin.extend_from_slice(&(c as i16).to_le_bytes()),
-                _ => bin.extend_from_slice(&(c as u16).to_le_bytes()),
+    for x in corner {
+        for y in corner {
+            for z in corner {
+                for c in [x, y, z] {
+                    match component_type {
+                        5120 => bin.push(c as i8 as u8),
+                        5121 => bin.push(c as u8),
+                        5122 => bin.extend_from_slice(&(c as i16).to_le_bytes()),
+                        _ => bin.extend_from_slice(&(c as u16).to_le_bytes()),
+                    }
+                }
+                bin.resize(bin.len().next_multiple_of(4), 0);
             }
         }
-        bin.resize(bin.len().next_multiple_of(4), 0);
-    }}}
+    }
     let stride = bin.len() / 8;
     let istart = bin.len();
-    for f in faces { for i in f { bin.extend_from_slice(&i.to_le_bytes()); } }
+    for f in faces {
+        for i in f {
+            bin.extend_from_slice(&i.to_le_bytes());
+        }
+    }
     // The node scale maps the decoded span onto (2, 4, 6) metres, centred on the origin.
     let unit = match (normalized, component_type) {
         (false, _) => 1.0,
@@ -617,12 +708,26 @@ fn quantized_box_glb(component_type: u32, normalized: bool, corner: [f64; 2]) ->
             {"buffer":0,"byteOffset":istart,"byteLength":72,"target":34963}],
         "buffers":[{"byteLength":bin.len()}]});
     let mut js = j.to_string().into_bytes();
-    while js.len() % 4 != 0 { js.push(b' '); }
-    while bin.len() % 4 != 0 { bin.push(0); }
+    while js.len() % 4 != 0 {
+        js.push(b' ');
+    }
+    while bin.len() % 4 != 0 {
+        bin.push(0);
+    }
     let mut out = Vec::new();
-    for v in [0x4654_6C67u32, 2, (12 + 8 + js.len() + 8 + bin.len()) as u32, js.len() as u32, 0x4E4F_534A] { out.extend_from_slice(&v.to_le_bytes()); }
+    for v in [
+        0x4654_6C67u32,
+        2,
+        (12 + 8 + js.len() + 8 + bin.len()) as u32,
+        js.len() as u32,
+        0x4E4F_534A,
+    ] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
     out.extend_from_slice(&js);
-    for v in [bin.len() as u32, 0x004E_4942] { out.extend_from_slice(&v.to_le_bytes()); }
+    for v in [bin.len() as u32, 0x004E_4942] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
     out.extend_from_slice(&bin);
     out
 }
@@ -630,10 +735,10 @@ fn quantized_box_glb(component_type: u32, normalized: bool, corner: [f64; 2]) ->
 #[test]
 fn glb_import_reads_quantized_positions() {
     for (ctype, normalized, corner) in [
-        (5123, false, [0.0, 65535.0]),  // gltfpack: unsigned short
+        (5123, false, [0.0, 65535.0]),     // gltfpack: unsigned short
         (5122, true, [-32767.0, 32767.0]), // gltf-transform: normalized short
-        (5120, true, [-127.0, 127.0]),  // normalized byte
-        (5121, false, [0.0, 255.0]),    // unsigned byte
+        (5120, true, [-127.0, 127.0]),     // normalized byte
+        (5121, false, [0.0, 255.0]),       // unsigned byte
     ] {
         let glb = quantized_box_glb(ctype, normalized, corner);
         let mesh = read_glb_bytes(&glb)
@@ -641,8 +746,15 @@ fn glb_import_reads_quantized_positions() {
         let inv = sculta_core::invariants::MeshInvariants::compute(&mesh);
         // glTF Y-up (2, 4, 6) becomes Sculta Z-up (2, 6, 4).
         for (got, want) in inv.size.iter().zip([2.0, 6.0, 4.0]) {
-            assert!((got - want).abs() < 1e-9, "componentType {ctype}: size {:?}", inv.size);
+            assert!(
+                (got - want).abs() < 1e-9,
+                "componentType {ctype}: size {:?}",
+                inv.size
+            );
         }
-        assert!(inv.watertight && (inv.volume - 48.0).abs() < 1e-9, "componentType {ctype}: {inv:?}");
+        assert!(
+            inv.watertight && (inv.volume - 48.0).abs() < 1e-9,
+            "componentType {ctype}: {inv:?}"
+        );
     }
 }

@@ -34,17 +34,33 @@ fn bad_roots_exit_2() {
         (vec!["--root", "  "], None, "--root '' is not a folder"),
         (vec!["--root="], None, "--root '' is not a folder"),
         (vec!["--root"], None, "--root needs a folder"),
-        (vec!["--root", missing], None, "no-such-folder' is not a folder"),
+        (
+            vec!["--root", missing],
+            None,
+            "no-such-folder' is not a folder",
+        ),
         // A bare --root must not swallow the next flag as its folder.
-        (vec!["--root", "--log", "x.jsonl"], None, "--root '--log' is not a folder"),
+        (
+            vec!["--root", "--log", "x.jsonl"],
+            None,
+            "--root '--log' is not a folder",
+        ),
         (vec![], Some(sep), "--root '' is not a folder"),
         (vec![], Some(&trailing), "--root '' is not a folder"),
-        (vec!["--root", &dir, "--root="], None, "--root '' is not a folder"),
+        (
+            vec!["--root", &dir, "--root="],
+            None,
+            "--root '' is not a folder",
+        ),
     ];
     for (args, env, message) in cases {
         let out = run(&args, env);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(2), "{args:?} env={env:?} must exit 2: {stderr}");
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{args:?} env={env:?} must exit 2: {stderr}"
+        );
         assert!(stderr.contains(message), "{args:?} env={env:?}: {stderr}");
     }
 

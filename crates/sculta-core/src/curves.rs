@@ -36,7 +36,12 @@ pub fn eval_bezier_3d(ctrl: &[Vec3], segs: usize) -> Result<Vec<Vec3>, String> {
 }
 
 /// Evaluate a clamped uniform B-Spline / NURBS curve (Cox-de Boor) of `degree` (1..=5).
-pub fn eval_nurbs_3d(ctrl: &[Vec3], weights: Option<&[f64]>, degree: usize, segs: usize) -> Result<Vec<Vec3>, String> {
+pub fn eval_nurbs_3d(
+    ctrl: &[Vec3],
+    weights: Option<&[f64]>,
+    degree: usize,
+    segs: usize,
+) -> Result<Vec<Vec3>, String> {
     let n = ctrl.len();
     if n < 2 {
         return Err("nurbs requires at least 2 control points".into());
@@ -63,7 +68,11 @@ pub fn eval_nurbs_3d(ctrl: &[Vec3], weights: Option<&[f64]>, degree: usize, segs
 
     let mut out = Vec::with_capacity(segs + 1);
     for s in 0..=segs {
-        let u = if s == segs { 1.0 - 1e-12 } else { (s as f64) / (segs as f64) };
+        let u = if s == segs {
+            1.0 - 1e-12
+        } else {
+            (s as f64) / (segs as f64)
+        };
         // Cox-de Boor basis evaluation
         let mut basis = vec![0.0f64; n];
         for i in 0..n {
@@ -75,10 +84,18 @@ pub fn eval_nurbs_3d(ctrl: &[Vec3], weights: Option<&[f64]>, degree: usize, segs
             let mut next = vec![0.0f64; n];
             for i in 0..n {
                 let d1 = knots[i + d] - knots[i];
-                let t1 = if d1.abs() > 1e-12 { ((u - knots[i]) / d1) * basis[i] } else { 0.0 };
+                let t1 = if d1.abs() > 1e-12 {
+                    ((u - knots[i]) / d1) * basis[i]
+                } else {
+                    0.0
+                };
                 let t2 = if i + 1 < n {
                     let d2 = knots[i + d + 1] - knots[i + 1];
-                    if d2.abs() > 1e-12 { ((knots[i + d + 1] - u) / d2) * basis[i + 1] } else { 0.0 }
+                    if d2.abs() > 1e-12 {
+                        ((knots[i + d + 1] - u) / d2) * basis[i + 1]
+                    } else {
+                        0.0
+                    }
                 } else {
                     0.0
                 };
@@ -89,12 +106,19 @@ pub fn eval_nurbs_3d(ctrl: &[Vec3], weights: Option<&[f64]>, degree: usize, segs
         let mut num = Vec3::ZERO;
         let mut den = 0.0f64;
         for i in 0..n {
-            let w = weights.and_then(|ws| ws.get(i).copied()).unwrap_or(1.0).max(1e-6);
+            let w = weights
+                .and_then(|ws| ws.get(i).copied())
+                .unwrap_or(1.0)
+                .max(1e-6);
             let bw = basis[i] * w;
             num += ctrl[i] * bw;
             den += bw;
         }
-        out.push(if den.abs() > 1e-12 { num / den } else { ctrl[n - 1] });
+        out.push(if den.abs() > 1e-12 {
+            num / den
+        } else {
+            ctrl[n - 1]
+        });
     }
     if let Some(last) = out.last_mut() {
         *last = ctrl[n - 1];
@@ -124,7 +148,12 @@ fn pt_in_tri_2d(p: (f64, f64), a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> b
     c1 >= -1e-11 && c2 >= -1e-11 && c3 >= -1e-11
 }
 
-pub(crate) fn segs_properly_intersect(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+pub(crate) fn segs_properly_intersect(
+    a: (f64, f64),
+    b: (f64, f64),
+    c: (f64, f64),
+    d: (f64, f64),
+) -> bool {
     let d1 = cross2d(a, b, c);
     let d2 = cross2d(a, b, d);
     let d3 = cross2d(c, d, a);
@@ -153,19 +182,30 @@ fn ear_clip_2d(poly: &[(f64, f64)], indices: &[usize]) -> Vec<[usize; 3]> {
             }
             let mut has_inside = false;
             for &k in &rem {
-                if k == ip || k == ic || k == inx { continue; }
+                if k == ip || k == ic || k == inx {
+                    continue;
+                }
                 let pk = poly[k];
                 // Ignore bridge duplicate coordinates
-                if (pk.0 - a.0).abs() < 1e-10 && (pk.1 - a.1).abs() < 1e-10 { continue; }
-                if (pk.0 - b.0).abs() < 1e-10 && (pk.1 - b.1).abs() < 1e-10 { continue; }
-                if (pk.0 - c.0).abs() < 1e-10 && (pk.1 - c.1).abs() < 1e-10 { continue; }
+                if (pk.0 - a.0).abs() < 1e-10 && (pk.1 - a.1).abs() < 1e-10 {
+                    continue;
+                }
+                if (pk.0 - b.0).abs() < 1e-10 && (pk.1 - b.1).abs() < 1e-10 {
+                    continue;
+                }
+                if (pk.0 - c.0).abs() < 1e-10 && (pk.1 - c.1).abs() < 1e-10 {
+                    continue;
+                }
                 if pt_in_tri_2d(pk, a, b, c) {
                     has_inside = true;
                     break;
                 }
             }
             if !has_inside {
-                if indices[ip] != indices[ic] && indices[ic] != indices[inx] && indices[inx] != indices[ip] {
+                if indices[ip] != indices[ic]
+                    && indices[ic] != indices[inx]
+                    && indices[inx] != indices[ip]
+                {
                     tris.push([indices[ip], indices[ic], indices[inx]]);
                 }
                 rem.remove(i);
@@ -178,7 +218,11 @@ fn ear_clip_2d(poly: &[(f64, f64)], indices: &[usize]) -> Vec<[usize; 3]> {
             let mut best_i = 0usize;
             let mut best_a = -1e30;
             for i in 0..m {
-                let a = cross2d(poly[rem[(i + m - 1) % m]], poly[rem[i]], poly[rem[(i + 1) % m]]);
+                let a = cross2d(
+                    poly[rem[(i + m - 1) % m]],
+                    poly[rem[i]],
+                    poly[rem[(i + 1) % m]],
+                );
                 if a > best_a {
                     best_a = a;
                     best_i = i;
@@ -187,7 +231,10 @@ fn ear_clip_2d(poly: &[(f64, f64)], indices: &[usize]) -> Vec<[usize; 3]> {
             let ip = rem[(best_i + m - 1) % m];
             let ic = rem[best_i];
             let inx = rem[(best_i + 1) % m];
-            if indices[ip] != indices[ic] && indices[ic] != indices[inx] && indices[inx] != indices[ip] {
+            if indices[ip] != indices[ic]
+                && indices[ic] != indices[inx]
+                && indices[inx] != indices[ip]
+            {
                 tris.push([indices[ip], indices[ic], indices[inx]]);
             }
             rem.remove(best_i);
@@ -269,7 +316,8 @@ fn choose_hole_bridge(
     let hp = h_pts[h_start];
     let sn = stitched.len();
     let hn = h_pts.len();
-    let same = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-10 && (a.1 - b.1).abs() < 1e-10;
+    let same =
+        |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-10 && (a.1 - b.1).abs() < 1e-10;
     for strict in [true, false] {
         let mut best: Option<(usize, f64)> = None;
         for oi in 0..sn {
@@ -281,14 +329,19 @@ fn choose_hole_bridge(
                 ei != oi && en != oi && segs_properly_intersect(hp, op, stitched[ei], stitched[en])
             }) || (0..hn).any(|ei| {
                 let en = (ei + 1) % hn;
-                ei != h_start && en != h_start && segs_properly_intersect(hp, op, h_pts[ei], h_pts[en])
+                ei != h_start
+                    && en != h_start
+                    && segs_properly_intersect(hp, op, h_pts[ei], h_pts[en])
             });
             if !blocked && strict {
                 // Enter each end through its material-side wedge: a vertex already used by an
                 // earlier bridge appears twice, and only one copy faces this hole.
                 let (sp, sn_) = (stitched[(oi + sn - 1) % sn], stitched[(oi + 1) % sn]);
-                let (hp_prev, hp_next) = (h_pts[(h_start + hn - 1) % hn], h_pts[(h_start + 1) % hn]);
-                if !locally_inside_2d(sp, op, sn_, hp) || !locally_inside_2d(hp_prev, hp, hp_next, op) {
+                let (hp_prev, hp_next) =
+                    (h_pts[(h_start + hn - 1) % hn], h_pts[(h_start + 1) % hn]);
+                if !locally_inside_2d(sp, op, sn_, hp)
+                    || !locally_inside_2d(hp_prev, hp, hp_next, op)
+                {
                     blocked = true;
                 }
             }
@@ -310,7 +363,10 @@ fn choose_hole_bridge(
                     }
                 }
                 let mid = ((hp.0 + op.0) * 0.5, (hp.1 + op.1) * 0.5);
-                if !blocked && (!pt_in_poly_2d(mid, outer) || all_holes.iter().any(|h| pt_in_poly_2d(mid, h))) {
+                if !blocked
+                    && (!pt_in_poly_2d(mid, outer)
+                        || all_holes.iter().any(|h| pt_in_poly_2d(mid, h)))
+                {
                     blocked = true;
                 }
             }
@@ -363,7 +419,8 @@ pub(crate) fn triangulate_polygon_with_holes_2d(
         pending.retain(|&p| p != hi);
         let (h_pts, h_idx) = &holes[hi];
         let pend: Vec<&[(f64, f64)]> = pending.iter().map(|&p| holes[p].0.as_slice()).collect();
-        let best_oi = choose_hole_bridge(&stitched_pts, h_pts, h_start, &pend, outer_pts, &all_holes);
+        let best_oi =
+            choose_hole_bridge(&stitched_pts, h_pts, h_start, &pend, outer_pts, &all_holes);
         let sn = stitched_pts.len();
         let hn = h_pts.len();
         let mut new_pts = Vec::with_capacity(sn + hn + 2);
@@ -570,7 +627,9 @@ pub fn make_sweep_advanced(
         let u = (i as f64) / ((n - 1).max(1) as f64);
         let sc = 1.0 + (sc_end - 1.0) * u;
         let (st, ct) = (twist_rad * u).sin_cos();
-        prof.iter().map(|&(px, py)| ((px * ct - py * st) * sc, (px * st + py * ct) * sc)).collect()
+        prof.iter()
+            .map(|&(px, py)| ((px * ct - py * st) * sc, (px * st + py * ct) * sc))
+            .collect()
     })?;
 
     let seg_count = if closed { n } else { n - 1 };
@@ -579,7 +638,11 @@ pub fn make_sweep_advanced(
         let ni = (i + 1) % n;
         for j in 0..np {
             let nj = (j + 1) % np;
-            m.add_face(smallvec![rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]], op_id, Some("sweep"));
+            m.add_face(
+                smallvec![rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]],
+                op_id,
+                Some("sweep"),
+            );
         }
     }
     if !closed {

@@ -48,7 +48,12 @@ pub const DEFAULT_PRINTER_ID: &str = "bambu_p1s";
 /// Canonical length unit written inside exported file coordinates for a given format extension.
 /// glTF 2.0 (`.glb`/`.gltf`) is metres by specification; slicer/CAD formats (`.3mf`/`.step`/`.stl`/`.obj`) are millimetres.
 pub fn export_format_output_unit(ext: &str) -> &'static str {
-    match ext.trim().trim_start_matches('.').to_ascii_lowercase().as_str() {
+    match ext
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "glb" | "gltf" => "m",
         _ => "mm",
     }
@@ -188,8 +193,8 @@ impl LoadedInput {
                     "combined unit scale must be finite and > 0, got {combined}"
                 )));
             }
-            let is_empty_sentinel = bb.min == Vec3::splat(f64::INFINITY)
-                && bb.max == Vec3::splat(f64::NEG_INFINITY);
+            let is_empty_sentinel =
+                bb.min == Vec3::splat(f64::INFINITY) && bb.max == Vec3::splat(f64::NEG_INFINITY);
             if !is_empty_sentinel
                 && (!(bb.min * combined).is_finite() || !(bb.max * combined).is_finite())
             {
@@ -229,9 +234,9 @@ impl LoadedInput {
         let scaled = self.scaled_to_mm(scale_to_mm);
         let all_finite = match &scaled.geometry {
             LoadedGeometry::Mesh(m) => m.verts.iter().all(|v| v.is_finite()),
-            LoadedGeometry::Scene(s) => s.placed_nodes().all(|node| {
-                node.world_mesh().verts.iter().all(|v| v.is_finite())
-            }),
+            LoadedGeometry::Scene(s) => s
+                .placed_nodes()
+                .all(|node| node.world_mesh().verts.iter().all(|v| v.is_finite())),
         };
         if !all_finite {
             return Err(PrintError::InvalidMesh(
@@ -332,7 +337,9 @@ impl LoadedInput {
         match ext_low.as_str() {
             "3mf" => self.export_3mf(printer, material, opts_3mf),
             "step" | "stp" => export_step_mm_bytes(&self.to_merged_mesh()),
-            "stl" | "obj" => export_mesh_bytes(&self.to_merged_mesh(), &ext_low).map_err(PrintError::Export),
+            "stl" | "obj" => {
+                export_mesh_bytes(&self.to_merged_mesh(), &ext_low).map_err(PrintError::Export)
+            }
             "glb" => match &self.geometry {
                 LoadedGeometry::Scene(s) if s.placed_nodes().nth(1).is_some() => {
                     let nodes: Vec<_> = s.placed_nodes().collect();
@@ -389,9 +396,8 @@ fn glb_opt_u64_usize(obj: &serde_json::Value, key: &str, default: u64) -> Result
             let n = v.as_u64().ok_or_else(|| {
                 PrintError::InvalidMesh(format!("GLB '{key}' must be a non-negative integer"))
             })?;
-            usize::try_from(n).map_err(|_| {
-                PrintError::InvalidMesh(format!("GLB '{key}' exceeds platform usize"))
-            })
+            usize::try_from(n)
+                .map_err(|_| PrintError::InvalidMesh(format!("GLB '{key}' exceeds platform usize")))
         }
     }
 }
@@ -433,16 +439,21 @@ fn validate_glb_bytes(bytes: &[u8]) -> Result<()> {
         if hdr_end > bytes.len() {
             break;
         }
-        let clen =
-            u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
-                as usize;
-        let ctype =
-            u32::from_le_bytes([bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]]);
+        let clen = u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
+            as usize;
+        let ctype = u32::from_le_bytes([
+            bytes[off + 4],
+            bytes[off + 5],
+            bytes[off + 6],
+            bytes[off + 7],
+        ]);
         let end = hdr_end
             .checked_add(clen)
             .ok_or_else(|| PrintError::InvalidMesh("GLB chunk length overflow".into()))?;
         if end > bytes.len() {
-            return Err(PrintError::InvalidMesh("GLB chunk length out of bounds".into()));
+            return Err(PrintError::InvalidMesh(
+                "GLB chunk length out of bounds".into(),
+            ));
         }
         let chunk = &bytes[hdr_end..end];
         if ctype == 0x4E4F_534A {
@@ -547,7 +558,9 @@ fn validate_glb_bytes(bytes: &[u8]) -> Result<()> {
                 let pos_acc_i = pos_acc_val
                     .as_u64()
                     .and_then(|x| usize::try_from(x).ok())
-                    .ok_or_else(|| PrintError::InvalidMesh("GLB POSITION accessor invalid".into()))?;
+                    .ok_or_else(|| {
+                        PrintError::InvalidMesh("GLB POSITION accessor invalid".into())
+                    })?;
                 let pos_acc = accessors
                     .get(pos_acc_i)
                     .ok_or_else(|| PrintError::InvalidMesh("GLB POSITION accessor OOB".into()))?;
@@ -558,9 +571,9 @@ fn validate_glb_bytes(bytes: &[u8]) -> Result<()> {
                     .ok_or_else(|| {
                         PrintError::InvalidMesh("GLB POSITION missing bufferView".into())
                     })?;
-                let pos_bv = buffer_views.get(pos_bv_i).ok_or_else(|| {
-                    PrintError::InvalidMesh("GLB POSITION bufferView OOB".into())
-                })?;
+                let pos_bv = buffer_views
+                    .get(pos_bv_i)
+                    .ok_or_else(|| PrintError::InvalidMesh("GLB POSITION bufferView OOB".into()))?;
                 let pos_count = glb_opt_u64_usize(pos_acc, "count", 0)?;
                 if pos_count == 0 {
                     return Err(PrintError::InvalidMesh(
@@ -569,9 +582,9 @@ fn validate_glb_bytes(bytes: &[u8]) -> Result<()> {
                 }
                 let bv_off = glb_opt_u64_usize(pos_bv, "byteOffset", 0)?;
                 let acc_off = glb_opt_u64_usize(pos_acc, "byteOffset", 0)?;
-                let pos_off = bv_off
-                    .checked_add(acc_off)
-                    .ok_or_else(|| PrintError::InvalidMesh("GLB POSITION offset overflow".into()))?;
+                let pos_off = bv_off.checked_add(acc_off).ok_or_else(|| {
+                    PrintError::InvalidMesh("GLB POSITION offset overflow".into())
+                })?;
                 let pos_stride = glb_opt_u64_usize(pos_bv, "byteStride", 12)?;
                 if pos_stride < 12 {
                     return Err(PrintError::InvalidMesh(
@@ -598,7 +611,9 @@ fn validate_glb_bytes(bytes: &[u8]) -> Result<()> {
                 let idx_acc_i = idx_acc_val
                     .as_u64()
                     .and_then(|x| usize::try_from(x).ok())
-                    .ok_or_else(|| PrintError::InvalidMesh("GLB indices accessor invalid".into()))?;
+                    .ok_or_else(|| {
+                        PrintError::InvalidMesh("GLB indices accessor invalid".into())
+                    })?;
                 let idx_acc = accessors
                     .get(idx_acc_i)
                     .ok_or_else(|| PrintError::InvalidMesh("GLB indices accessor OOB".into()))?;
@@ -665,9 +680,9 @@ fn validate_obj_bytes(bytes: &[u8]) -> Result<()> {
                 if idx_str.is_empty() {
                     continue;
                 }
-                let raw_idx: isize = idx_str.parse().map_err(|e| {
-                    PrintError::InvalidMesh(format!("OBJ face index '{tok}': {e}"))
-                })?;
+                let raw_idx: isize = idx_str
+                    .parse()
+                    .map_err(|e| PrintError::InvalidMesh(format!("OBJ face index '{tok}': {e}")))?;
                 if raw_idx == isize::MIN {
                     return Err(PrintError::InvalidMesh(format!(
                         "OBJ negative vertex index {raw_idx} out of range"
@@ -719,9 +734,7 @@ fn looks_like_ascii_stl(text: &str) -> bool {
     lines.any(|line| {
         let l = line.trim_start();
         let mut ws = l.split_whitespace();
-        ws.next()
-            .is_some_and(|w| w.eq_ignore_ascii_case("facet"))
-            && !l.contains('=')
+        ws.next().is_some_and(|w| w.eq_ignore_ascii_case("facet")) && !l.contains('=')
     })
 }
 
@@ -879,11 +892,7 @@ pub fn load_input_or_inline_with_roots(input: &str, roots: &[PathBuf]) -> Result
     if path.is_file() || looks_like_file_path(input) {
         return load_input_path_with_roots(input, roots);
     }
-    if input.contains('\n')
-        || input.contains('=')
-        || input.contains('|')
-        || input.contains('(')
-    {
+    if input.contains('\n') || input.contains('=') || input.contains('|') || input.contains('(') {
         return load_sculta_script_with_roots(input, "inline", roots);
     }
     load_input_path_with_roots(input, roots)

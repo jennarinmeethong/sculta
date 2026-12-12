@@ -78,7 +78,12 @@ fn test_material_srgb_linear_roundtrip_and_translucency_emissive_glb() {
     assert_eq!(steam_m["alphaMode"].as_str(), Some("BLEND"));
     assert_eq!(steam_m["doubleSided"].as_bool(), Some(true));
     assert!(
-        (steam_m["pbrMetallicRoughness"]["baseColorFactor"][3].as_f64().unwrap() - 0.25).abs() < 1e-5
+        (steam_m["pbrMetallicRoughness"]["baseColorFactor"][3]
+            .as_f64()
+            .unwrap()
+            - 0.25)
+            .abs()
+            < 1e-5
     );
 
     let water_m = find_mat("onsen_water");
@@ -92,7 +97,12 @@ fn test_material_srgb_linear_roundtrip_and_translucency_emissive_glb() {
             < 1e-5
     );
     assert!(
-        (water_m["extensions"]["KHR_materials_ior"]["ior"].as_f64().unwrap() - 1.33).abs() < 1e-5
+        (water_m["extensions"]["KHR_materials_ior"]["ior"]
+            .as_f64()
+            .unwrap()
+            - 1.33)
+            .abs()
+            < 1e-5
     );
 
     let lantern_m = find_mat("shoji_glow");
@@ -176,8 +186,12 @@ fn test_non_glb_multi_part_scene_exports() {
         .export_mesh_bytes(scene.get_part("base").unwrap(), "stl")
         .unwrap();
     let scene_stl = scene.export_scene_bytes("stl").unwrap();
-    let single_tris =
-        u32::from_le_bytes([single_stl[80], single_stl[81], single_stl[82], single_stl[83]]);
+    let single_tris = u32::from_le_bytes([
+        single_stl[80],
+        single_stl[81],
+        single_stl[82],
+        single_stl[83],
+    ]);
     let scene_tris =
         u32::from_le_bytes([scene_stl[80], scene_stl[81], scene_stl[82], scene_stl[83]]);
     assert!(
@@ -200,10 +214,22 @@ fn test_non_glb_multi_part_scene_exports() {
 
 #[test]
 fn test_native_cli_multipart_scene_ergonomics_and_spec() {
-    assert!(SPEC_PIPE.contains("--scene"), "SPEC_PIPE must mention CLI --scene");
-    assert!(SPEC_PIPE.contains("alpha="), "SPEC_PIPE must document alpha=");
-    assert!(SPEC_PIPE.contains("emissive="), "SPEC_PIPE must document emissive=");
-    assert!(SPEC_PIPE.contains("transmission="), "SPEC_PIPE must document transmission=");
+    assert!(
+        SPEC_PIPE.contains("--scene"),
+        "SPEC_PIPE must mention CLI --scene"
+    );
+    assert!(
+        SPEC_PIPE.contains("alpha="),
+        "SPEC_PIPE must document alpha="
+    );
+    assert!(
+        SPEC_PIPE.contains("emissive="),
+        "SPEC_PIPE must document emissive="
+    );
+    assert!(
+        SPEC_PIPE.contains("transmission="),
+        "SPEC_PIPE must document transmission="
+    );
     let scene_spec = spec_topic("scene").unwrap();
     assert!(scene_spec.contains("--scene"));
     assert!(scene_spec.contains(".obj"));
@@ -211,7 +237,10 @@ fn test_native_cli_multipart_scene_ergonomics_and_spec() {
     assert!(scene_spec.contains(".step"));
 
     let bin = env!("CARGO_BIN_EXE_sculta");
-    let help = Command::new(bin).arg("--help").output().expect("sculta --help");
+    let help = Command::new(bin)
+        .arg("--help")
+        .output()
+        .expect("sculta --help");
     assert!(help.status.success());
     let help_text = String::from_utf8_lossy(&help.stdout);
     assert!(help_text.contains("KEY OPTIONS:") && help_text.contains("--scene"));
@@ -232,7 +261,12 @@ fn test_native_cli_multipart_scene_ergonomics_and_spec() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn sculta");
-    child.stdin.as_mut().unwrap().write_all(script.as_bytes()).unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(script.as_bytes())
+        .unwrap();
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -260,9 +294,18 @@ fn test_native_cli_multipart_scene_ergonomics_and_spec() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn sculta --scene");
-    child2.stdin.as_mut().unwrap().write_all(script.as_bytes()).unwrap();
+    child2
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(script.as_bytes())
+        .unwrap();
     let out2 = child2.wait_with_output().unwrap();
-    assert!(out2.status.success(), "stderr={}", String::from_utf8_lossy(&out2.stderr));
+    assert!(
+        out2.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out2.stderr)
+    );
     assert!(
         String::from_utf8_lossy(&out2.stderr).trim().is_empty(),
         "unexpected stderr with --scene: {}",

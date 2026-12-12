@@ -486,7 +486,11 @@ pub fn audit_mesh(
         for &fi in &oob_faces {
             bump(&mut face_severities, fi, FaceSeverity::Critical);
         }
-        let rot_hint = if (sx > bx || sy > by) && sy <= bx + eps_fit && sx <= by + eps_fit && sz <= bz + eps_fit {
+        let rot_hint = if (sx > bx || sy > by)
+            && sy <= bx + eps_fit
+            && sx <= by + eps_fit
+            && sz <= bz + eps_fit
+        {
             " (fits if rotated 90 deg around Z)"
         } else {
             ""
@@ -591,7 +595,14 @@ pub fn audit_mesh(
     // -------------------------------------------------------------------------
     // Check 7 (early pass for bed faces): Bed Adhesion & Tipping Stability
     // -------------------------------------------------------------------------
-    let bed_eval = evaluate_part_bed_adhesion(mesh, &inv, layer_h, &face_normals, &face_areas, &face_z_bounds);
+    let bed_eval = evaluate_part_bed_adhesion(
+        mesh,
+        &inv,
+        layer_h,
+        &face_normals,
+        &face_areas,
+        &face_z_bounds,
+    );
     let z_min = bed_eval.z_min;
     let bed_tol = bed_eval.bed_tol;
     let is_bed_face = bed_eval.is_bed_face;
@@ -751,7 +762,10 @@ pub fn audit_mesh(
         if cluster_area < 1e-4 {
             continue;
         }
-        let z_c = cluster.iter().map(|&fi| mesh.face_centroid(fi).z).sum::<f64>()
+        let z_c = cluster
+            .iter()
+            .map(|&fi| mesh.face_centroid(fi).z)
+            .sum::<f64>()
             / (cluster.len() as f64);
 
         // Classify boundary edges of cluster
@@ -1110,10 +1124,7 @@ pub fn audit_mesh(
         let n_verts = mesh.verts.len();
         let mut dsu: Vec<usize> = (0..n_verts).collect();
         for &(u, v) in adj.edge_faces.keys() {
-            if u < n_verts
-                && v < n_verts
-                && (mesh.verts[u].z - mesh.verts[v].z).abs() <= 1e-4
-            {
+            if u < n_verts && v < n_verts && (mesh.verts[u].z - mesh.verts[v].z).abs() <= 1e-4 {
                 dsu_union(&mut dsu, u, v);
             }
         }
@@ -1313,8 +1324,7 @@ pub fn audit_mesh(
         let large_face_area_thresh = (4.0 * min_wall).powi(2);
         let mut extra_sample_budget = 4096usize;
 
-        let (patches, face_to_patch) =
-            build_planar_patches(mesh, &adj, &face_normals, &face_areas);
+        let (patches, face_to_patch) = build_planar_patches(mesh, &adj, &face_normals, &face_areas);
 
         let mut vert_faces: Vec<Vec<usize>> = vec![Vec::new(); mesh.verts.len()];
         for (fi, f) in mesh.faces.iter().enumerate() {
@@ -1361,36 +1371,35 @@ pub fn audit_mesh(
             sample_pts.clear();
 
             // Tier A: Primary interior sample + interior grid samples (respecting edge_margin)
-            let primary_sample = if patch.faces.len() == 1
-                && mesh.faces[patch.faces[0]].verts.len() <= 4
-            {
-                let fi = patch.faces[0];
-                (mesh.face_centroid(fi), fi)
-            } else {
-                let mut best_d = -1.0f64;
-                let mut best_area2 = -1.0f64;
-                let mut best = None;
-                for tri in &patch_tris {
-                    let c3 = (tri.va + tri.vb + tri.vc) * (1.0 / 3.0);
-                    let c2 = (
-                        (tri.a2.0 + tri.b2.0 + tri.c2.0) / 3.0,
-                        (tri.a2.1 + tri.b2.1 + tri.c2.1) / 3.0,
-                    );
-                    let d_bnd = min_dist_to_patch_boundary_2d(c2, &patch.boundary_edges);
-                    let key_d = d_bnd.min(edge_margin);
-                    if key_d > best_d + 1e-9
-                        || ((key_d - best_d).abs() <= 1e-9 && tri.area2 > best_area2)
-                    {
-                        best_d = key_d;
-                        best_area2 = tri.area2;
-                        best = Some((c3, tri.face_idx));
-                    }
-                }
-                best.unwrap_or_else(|| {
+            let primary_sample =
+                if patch.faces.len() == 1 && mesh.faces[patch.faces[0]].verts.len() <= 4 {
                     let fi = patch.faces[0];
                     (mesh.face_centroid(fi), fi)
-                })
-            };
+                } else {
+                    let mut best_d = -1.0f64;
+                    let mut best_area2 = -1.0f64;
+                    let mut best = None;
+                    for tri in &patch_tris {
+                        let c3 = (tri.va + tri.vb + tri.vc) * (1.0 / 3.0);
+                        let c2 = (
+                            (tri.a2.0 + tri.b2.0 + tri.c2.0) / 3.0,
+                            (tri.a2.1 + tri.b2.1 + tri.c2.1) / 3.0,
+                        );
+                        let d_bnd = min_dist_to_patch_boundary_2d(c2, &patch.boundary_edges);
+                        let key_d = d_bnd.min(edge_margin);
+                        if key_d > best_d + 1e-9
+                            || ((key_d - best_d).abs() <= 1e-9 && tri.area2 > best_area2)
+                        {
+                            best_d = key_d;
+                            best_area2 = tri.area2;
+                            best = Some((c3, tri.face_idx));
+                        }
+                    }
+                    best.unwrap_or_else(|| {
+                        let fi = patch.faces[0];
+                        (mesh.face_centroid(fi), fi)
+                    })
+                };
             push_unique_sample(&mut sample_pts, primary_sample.0, primary_sample.1);
 
             if patch.area > large_face_area_thresh && extra_sample_budget > 0 {
@@ -1441,13 +1450,7 @@ pub fn audit_mesh(
                 let direct_razor = n_out.dot(face_normals[af]) <= -cos_20;
                 let blunt_razor = !direct_razor
                     && is_blunt_razor_boundary_edge(
-                        mesh,
-                        &patches,
-                        patch_idx,
-                        be,
-                        n_out,
-                        min_wall,
-                        cos_20,
+                        mesh, &patches, patch_idx, be, n_out, min_wall, cos_20,
                     );
                 if !direct_razor && !blunt_razor {
                     continue;
@@ -1704,10 +1707,10 @@ pub fn audit_mesh(
     let mut layer_mats: Vec<Vec<u16>> = vec![Vec::new(); num_layers];
     for (fi, f) in mesh.faces.iter().enumerate() {
         let (fz0, fz1) = face_z_bounds[fi];
-        let l0 = (((fz0 - z_min) / eff_layer_h).floor() as isize).clamp(0, (num_layers - 1) as isize)
-            as usize;
-        let l1 = (((fz1 - z_min) / eff_layer_h).floor() as isize).clamp(0, (num_layers - 1) as isize)
-            as usize;
+        let l0 = (((fz0 - z_min) / eff_layer_h).floor() as isize)
+            .clamp(0, (num_layers - 1) as isize) as usize;
+        let l1 = (((fz1 - z_min) / eff_layer_h).floor() as isize)
+            .clamp(0, (num_layers - 1) as isize) as usize;
         for lm in &mut layer_mats[l0..=l1] {
             if !lm.contains(&f.mat_id) {
                 lm.push(f.mat_id);
@@ -1747,16 +1750,23 @@ pub fn audit_mesh(
     let (purge_vol_per_swap, swap_time_s) = if unique_mats <= 1 || !printer.purge.supported {
         (0.0, 0.0)
     } else if printer.toolheads >= unique_mats as u16 {
-        (printer.purge.purge_volume_mm3_per_swap, printer.purge.swap_time_s)
+        (
+            printer.purge.purge_volume_mm3_per_swap,
+            printer.purge.swap_time_s,
+        )
     } else if printer.toolheads > 1 {
         // Multi-nozzle machine forced to use AMS for >toolheads colors
         (450.0, 55.0)
     } else {
-        (printer.purge.purge_volume_mm3_per_swap, printer.purge.swap_time_s)
+        (
+            printer.purge.purge_volume_mm3_per_swap,
+            printer.purge.swap_time_s,
+        )
     };
 
     let purge_mass_g = swaps as f64 * purge_vol_per_swap * 1e-3 * material.density_g_cm3;
-    let shell_vol = (inv.surface_area * (options.wall_loops.max(1) as f64 * nozzle_mm)).min(inv.volume);
+    let shell_vol =
+        (inv.surface_area * (options.wall_loops.max(1) as f64 * nozzle_mm)).min(inv.volume);
     let extruded_vol = if printer.tech == Tech::Fdm {
         shell_vol + (inv.volume - shell_vol).max(0.0) * options.infill_ratio.clamp(0.05, 1.0)
     } else {
@@ -1800,7 +1810,9 @@ pub fn audit_mesh(
     }
     checks.insert("material_and_swaps".into(), mat_status);
 
-    let printable = !issues.iter().any(|iss| iss.severity == FaceSeverity::Critical);
+    let printable = !issues
+        .iter()
+        .any(|iss| iss.severity == FaceSeverity::Critical);
 
     DfmReport {
         printable,
@@ -1858,7 +1870,9 @@ pub fn audit_scene(
             issues: vec![DfmIssue {
                 check: "watertight".into(),
                 severity: FaceSeverity::Critical,
-                message: "scene contains non-finite vertex coordinates or out-of-bounds vertex indices".into(),
+                message:
+                    "scene contains non-finite vertex coordinates or out-of-bounds vertex indices"
+                        .into(),
                 count: total_faces.max(1),
                 affected_faces: Vec::new(),
                 location_mm: None,
@@ -1887,7 +1901,9 @@ pub fn audit_scene(
 
     let mut report = audit_mesh(&merged, printer, material, options);
     if !empty_part_names.is_empty() {
-        report.checks.insert("watertight".into(), DfmCheckStatus::Fail);
+        report
+            .checks
+            .insert("watertight".into(), DfmCheckStatus::Fail);
         report.issues.push(DfmIssue {
             check: "watertight".into(),
             severity: FaceSeverity::Critical,
@@ -1902,7 +1918,9 @@ pub fn audit_scene(
             threshold_value: None,
         });
         if parts.len() < 2 {
-            report.checks.insert("clearance".into(), DfmCheckStatus::Skipped);
+            report
+                .checks
+                .insert("clearance".into(), DfmCheckStatus::Skipped);
         }
         report.printable = false;
     }
@@ -1924,9 +1942,15 @@ pub fn audit_scene(
             if !bb_a.is_valid() || !bb_b.is_valid() {
                 continue;
             }
-            let gx = (bb_a.min.x - bb_b.max.x).max(bb_b.min.x - bb_a.max.x).max(0.0);
-            let gy = (bb_a.min.y - bb_b.max.y).max(bb_b.min.y - bb_a.max.y).max(0.0);
-            let gz = (bb_a.min.z - bb_b.max.z).max(bb_b.min.z - bb_a.max.z).max(0.0);
+            let gx = (bb_a.min.x - bb_b.max.x)
+                .max(bb_b.min.x - bb_a.max.x)
+                .max(0.0);
+            let gy = (bb_a.min.y - bb_b.max.y)
+                .max(bb_b.min.y - bb_a.max.y)
+                .max(0.0);
+            let gz = (bb_a.min.z - bb_b.max.z)
+                .max(bb_b.min.z - bb_a.max.z)
+                .max(0.0);
             let aabb_dist = (gx * gx + gy * gy + gz * gz).sqrt();
             if aabb_dist > min_clearance + 1.0 && aabb_dist > min_dist_seen {
                 continue;
@@ -1948,10 +1972,7 @@ pub fn audit_scene(
                 report.issues.push(DfmIssue {
                     check: "clearance".into(),
                     severity: FaceSeverity::Critical,
-                    message: format!(
-                        "parts '{}' and '{}' intersect (collision)",
-                        name_a, name_b
-                    ),
+                    message: format!("parts '{}' and '{}' intersect (collision)", name_a, name_b),
                     count: affected.len().max(1),
                     affected_faces: affected,
                     location_mm: Some(rep.closest_a),
@@ -2138,7 +2159,9 @@ pub fn audit_scene(
             }
         }
 
-        report.checks.insert("bed_adhesion".into(), scene_bed_status);
+        report
+            .checks
+            .insert("bed_adhesion".into(), scene_bed_status);
     }
 
     report.printable = !report
@@ -2348,19 +2371,21 @@ fn edge_is_downward_supported_by_face(
     let q = m + inward_adj * step;
     let tol = 0.05 * step + 1e-3;
     let tol_sq = tol * tol;
-    mesh.triangulate_face(adj_f).into_iter().any(|[ia, ib, ic]| {
-        ia < mesh.verts.len()
-            && ib < mesh.verts.len()
-            && ic < mesh.verts.len()
-            && (crate::bvh::closest_pt_on_tri(
-                q,
-                mesh.verts[ia],
-                mesh.verts[ib],
-                mesh.verts[ic],
-            ) - q)
-                .len_sq()
-                <= tol_sq
-    })
+    mesh.triangulate_face(adj_f)
+        .into_iter()
+        .any(|[ia, ib, ic]| {
+            ia < mesh.verts.len()
+                && ib < mesh.verts.len()
+                && ic < mesh.verts.len()
+                && (crate::bvh::closest_pt_on_tri(
+                    q,
+                    mesh.verts[ia],
+                    mesh.verts[ib],
+                    mesh.verts[ic],
+                ) - q)
+                    .len_sq()
+                    <= tol_sq
+        })
 }
 
 fn dsu_find(parent: &mut [usize], mut x: usize) -> usize {
@@ -3106,10 +3131,7 @@ fn is_convex_corner_self_hit(
         let t_seg = ((origin - va).dot(e_vec) / e_len_sq).clamp(0.05, 0.95);
         let p_edge = va + e_vec * t_seg;
         let dp_patch = p_edge - patch.origin;
-        let p2_patch = (
-            dp_patch.dot(patch.u_axis),
-            dp_patch.dot(patch.v_axis),
-        );
+        let p2_patch = (dp_patch.dot(patch.u_axis), dp_patch.dot(patch.v_axis));
         let span_patch = patch_inward_span_2d(patch, p2_patch, be);
         if span_patch < min_span {
             continue;
@@ -3168,8 +3190,7 @@ fn is_acute_3_sided_needle(normals: &[Vec3], sin_half_limit: f64) -> bool {
                 let c0 = p0.0 * p1.1 - p0.1 * p1.0;
                 let c1 = p1.0 * p2.1 - p1.1 * p2.0;
                 let c2 = p2.0 * p0.1 - p2.1 * p0.0;
-                if (c0 > 1e-6 && c1 > 1e-6 && c2 > 1e-6)
-                    || (c0 < -1e-6 && c1 < -1e-6 && c2 < -1e-6)
+                if (c0 > 1e-6 && c1 > 1e-6 && c2 > 1e-6) || (c0 < -1e-6 && c1 < -1e-6 && c2 < -1e-6)
                 {
                     return true;
                 }
@@ -3241,7 +3262,9 @@ fn is_blunt_razor_boundary_edge(
                     return true;
                 }
                 if n_out.dot(opp_n) < -0.25
-                    && !nearby_normals.iter().any(|&existing| existing.dot(opp_n) > 0.995)
+                    && !nearby_normals
+                        .iter()
+                        .any(|&existing| existing.dot(opp_n) > 0.995)
                 {
                     nearby_normals.push(opp_n);
                 }
@@ -3252,7 +3275,8 @@ fn is_blunt_razor_boundary_edge(
             }
         }
     }
-    edge_len < 2.0 * min_wall && is_acute_3_sided_needle(&nearby_normals, 10.0f64.to_radians().sin())
+    edge_len < 2.0 * min_wall
+        && is_acute_3_sided_needle(&nearby_normals, 10.0f64.to_radians().sin())
 }
 
 struct BoundaryVertexStub {
@@ -3390,8 +3414,7 @@ fn collect_patch_vertex_tip_samples(
     if patch.boundary_edges.is_empty() || max_added == 0 {
         return;
     }
-    let mut stubs: Vec<BoundaryVertexStub> =
-        Vec::with_capacity(patch.boundary_edges.len() * 2);
+    let mut stubs: Vec<BoundaryVertexStub> = Vec::with_capacity(patch.boundary_edges.len() * 2);
     for be in &patch.boundary_edges {
         let ex = be.b2.0 - be.a2.0;
         let ey = be.b2.1 - be.a2.1;
@@ -3555,9 +3578,10 @@ fn is_convex_apex_self_hit(
         if (origin - v_pos).len() > max_apex_dist || (hit.point - v_pos).len() > max_apex_dist {
             continue;
         }
-        let shared = hit_patch.boundary_edges.iter().any(|hbe| {
-            hbe.u == v_idx || (mesh.verts[hbe.u] - v_pos).len_sq() < 1e-8
-        });
+        let shared = hit_patch
+            .boundary_edges
+            .iter()
+            .any(|hbe| hbe.u == v_idx || (mesh.verts[hbe.u] - v_pos).len_sq() < 1e-8);
         if !shared {
             continue;
         }
@@ -4000,12 +4024,7 @@ fn interior_point_of_loop(lp: &SliceLoop) -> Option<(f64, f64)> {
     }
 }
 
-fn segs_intersect_2d(
-    a: (f64, f64),
-    b: (f64, f64),
-    c: (f64, f64),
-    d: (f64, f64),
-) -> bool {
+fn segs_intersect_2d(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
     let ab_max_x = a.0.max(b.0);
     let ab_min_x = a.0.min(b.0);
     let cd_max_x = c.0.max(d.0);
@@ -4250,12 +4269,7 @@ mod tests {
 
         // 2. Floating cylinder INSIDE a hollow grounded tube's bore (must NOT be fooled by outer AABB!)
         let outer_tube = make_extrude_2d_with_holes(
-            &[
-                (-20.0, -20.0),
-                (20.0, -20.0),
-                (20.0, 20.0),
-                (-20.0, 20.0),
-            ],
+            &[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)],
             &[vec![
                 (-10.0, -10.0),
                 (10.0, -10.0),
@@ -4310,7 +4324,11 @@ mod tests {
 
         let arch_12 = make_u_arch(12.0);
         let rep_12 = audit_mesh(&arch_12, p1s, pla, &DfmOptions::default());
-        assert!(rep_12.printable, "12mm bridge should pass PLA: {:?}", rep_12.issues);
+        assert!(
+            rep_12.printable,
+            "12mm bridge should pass PLA: {:?}",
+            rep_12.issues
+        );
         assert_eq!(rep_12.checks["bridges"], DfmCheckStatus::Pass);
         assert!(rep_12.stats.bridge_face_count > 0);
 
@@ -4483,7 +4501,11 @@ mod tests {
         // Closed hollow box with 2 mm walls -> 12x26 inner cavity -> closed perimeter support -> min caliper width 12 <= 22 mm
         let hollow = shell_solid(&outer, 2.0, false, 2).unwrap();
         let rep = audit_mesh(&hollow, p1s, pla, &DfmOptions::default());
-        assert!(rep.printable, "closed 12mm ceiling should bridge cleanly: {:?}", rep.issues);
+        assert!(
+            rep.printable,
+            "closed 12mm ceiling should bridge cleanly: {:?}",
+            rep.issues
+        );
         assert_eq!(rep.checks["bridges"], DfmCheckStatus::Pass);
         assert!(rep.stats.bridge_face_count > 0);
     }
@@ -4594,9 +4616,17 @@ mod tests {
             let h = 15.0;
             let total_x = gap_x + 2.0 * wt;
             let mut left = make_box(wt, depth + wt, h, 1);
-            left.translate(Vec3::new(-(gap_x * 0.5 + wt * 0.5), 0.5 * (depth + wt), h * 0.5));
+            left.translate(Vec3::new(
+                -(gap_x * 0.5 + wt * 0.5),
+                0.5 * (depth + wt),
+                h * 0.5,
+            ));
             let mut right = make_box(wt, depth + wt, h, 2);
-            right.translate(Vec3::new(gap_x * 0.5 + wt * 0.5, 0.5 * (depth + wt), h * 0.5));
+            right.translate(Vec3::new(
+                gap_x * 0.5 + wt * 0.5,
+                0.5 * (depth + wt),
+                h * 0.5,
+            ));
             let mut back = make_box(total_x, wt, h, 3);
             back.translate(Vec3::new(0.0, wt * 0.5, h * 0.5));
             let u1 = boolean_op(&left, &right, BoolOp::Union, None, 4).unwrap();
@@ -4913,9 +4943,7 @@ mod tests {
         pocket.translate(Vec3::new(25.0, 25.0, 5.2)); // z: 0.4 .. 10.0
         let pocketed = boolean_op(&plate, &pocket, BoolOp::Difference, None, 3).unwrap();
         let fi_bot = (0..pocketed.faces.len())
-            .find(|&fi| {
-                pocketed.face_normal(fi).z < -0.95 && pocketed.face_centroid(fi).z < 0.01
-            })
+            .find(|&fi| pocketed.face_normal(fi).z < -0.95 && pocketed.face_centroid(fi).z < 0.01)
             .expect("expected single bottom face at z=0");
         let rep_pocket = audit_mesh(&pocketed, p1s, pla, &DfmOptions::default());
         assert_eq!(rep_pocket.checks["wall_thickness"], DfmCheckStatus::Fail);
@@ -5025,7 +5053,8 @@ bracket = box(0.060, 0.040, 0.006, z0=0)
 
         // (d) 15-deg razor blade STL, 0.4 mm flush tab STL, shell(0.35) STL, pocket(0.4) STL, box(0.005) STL -> all Fail
         let half_w = 20.0 * 7.5f64.to_radians().tan();
-        let razor_blade = make_extrude_2d(&[(-half_w, 0.0), (half_w, 0.0), (0.0, 20.0)], 0.0, 20.0, 1).unwrap();
+        let razor_blade =
+            make_extrude_2d(&[(-half_w, 0.0), (half_w, 0.0), (0.0, 20.0)], 0.0, 20.0, 1).unwrap();
         let razor_blade_stl = stl_roundtrip(&razor_blade);
         let rep_blade = audit_mesh(&razor_blade_stl, p1s, pla, &DfmOptions::default());
         assert_eq!(
@@ -5056,9 +5085,13 @@ bracket = box(0.060, 0.040, 0.006, z0=0)
         plate.translate(Vec3::new(0.0, 0.0, 5.0));
         let mut pocket = make_box(20.0, 20.0, 9.6, 2);
         pocket.translate(Vec3::new(25.0, 25.0, 5.2));
-        let pocket_stl = stl_roundtrip(&boolean_op(&plate, &pocket, BoolOp::Difference, None, 3).unwrap());
+        let pocket_stl =
+            stl_roundtrip(&boolean_op(&plate, &pocket, BoolOp::Difference, None, 3).unwrap());
         let rep_pocket_stl = audit_mesh(&pocket_stl, p1s, pla, &DfmOptions::default());
-        assert_eq!(rep_pocket_stl.checks["wall_thickness"], DfmCheckStatus::Fail);
+        assert_eq!(
+            rep_pocket_stl.checks["wall_thickness"],
+            DfmCheckStatus::Fail
+        );
         assert!(rep_pocket_stl.stats.min_wall_measured_mm.unwrap() < 0.45);
 
         let mut razor_box = make_box(0.005, 40.0, 40.0, 1);
@@ -5186,9 +5219,8 @@ bracket = box(0.060, 0.040, 0.006, z0=0)
 
         // 4. Small 0.2 mm & 0.5 mm 45 deg chamfers on a 40x40x20 solid block -> Pass
         for bevel_mm in [0.2f64, 0.5] {
-            let script = format!(
-                "b = box(40, 40, 20) | align(z, min, 0) | bevel(top_rim, {bevel_mm})"
-            );
+            let script =
+                format!("b = box(40, 40, 20) | align(z, min, 0) | bevel(top_rim, {bevel_mm})");
             let mut sc = Scene::new();
             eval_script(&mut sc, Dialect::Pipe, &script).expect("eval chamfer");
             let m = stl_roundtrip(sc.get_part("b").unwrap());
@@ -5348,7 +5380,10 @@ bracket = box(0.060, 0.040, 0.006, z0=0)
             ("chisel_112degY_tip_0.2mm", 30.0f64, 0.2f64),
         ] {
             let chisel = make_chisel_spearhead(2.6, hy, tip_w, 20.0);
-            for (kind, m) in [("polymesh", chisel.clone()), ("stl", stl_roundtrip(&chisel))] {
+            for (kind, m) in [
+                ("polymesh", chisel.clone()),
+                ("stl", stl_roundtrip(&chisel)),
+            ] {
                 let rep = audit_mesh(&m, x1c, pla, &DfmOptions::default());
                 assert_eq!(
                     rep.checks["wall_thickness"],
@@ -5366,7 +5401,10 @@ bracket = box(0.060, 0.040, 0.006, z0=0)
         }
 
         let rounded = make_rounded_chisel_spearhead(2.6, 15.0, 0.2, 20.0);
-        for (kind, m) in [("polymesh", rounded.clone()), ("stl", stl_roundtrip(&rounded))] {
+        for (kind, m) in [
+            ("polymesh", rounded.clone()),
+            ("stl", stl_roundtrip(&rounded)),
+        ] {
             let rep = audit_mesh(&m, x1c, pla, &DfmOptions::default());
             assert_eq!(
                 rep.checks["wall_thickness"],
@@ -5450,7 +5488,8 @@ bracket = box(0.060, 0.040, 0.006, z0=0)
             rep_empty
                 .issues
                 .iter()
-                .any(|i| i.check == "watertight" && i.message.contains("'b'") || i.message.contains("empty")),
+                .any(|i| i.check == "watertight" && i.message.contains("'b'")
+                    || i.message.contains("empty")),
             "expected descriptive empty-part issue, got {:?}",
             rep_empty.issues
         );
@@ -5491,7 +5530,8 @@ p = box(0.010, 0.020, 0.020, at=(0.005, 0.010, 0.010))
 
         // Sharp 3-sided needle (r_bot=5mm, r_top=0.1mm, h=40mm -> 0.2mm tip) -> Fail (both PolyMesh and STL)
         let needle = make_cone(5.0, 0.1, 40.0, 3, 1);
-        let needle_stl = import_mesh_bytes(&export_mesh_bytes(&needle, "stl").unwrap(), "stl").unwrap();
+        let needle_stl =
+            import_mesh_bytes(&export_mesh_bytes(&needle, "stl").unwrap(), "stl").unwrap();
         for (kind, m) in [("polymesh", needle), ("stl", needle_stl)] {
             let rep = audit_mesh(&m, x1c, pla, &DfmOptions::default());
             assert_eq!(

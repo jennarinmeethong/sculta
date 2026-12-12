@@ -3,10 +3,14 @@
 
 use sculta_core::analytic::AnalyticSurface;
 use sculta_core::boolean::{boolean_batch, boolean_op, BoolOp};
-use sculta_core::export::{write_scene_step_bytes_with_unit, write_step_bytes, write_step_bytes_with_unit};
+use sculta_core::export::{
+    write_scene_step_bytes_with_unit, write_step_bytes, write_step_bytes_with_unit,
+};
 use sculta_core::math::Vec3;
 use sculta_core::mesh::Material;
-use sculta_core::ops::{array_radial, bevel_edges, mirror_mesh, shell_solid, subsurf_catmull_clark};
+use sculta_core::ops::{
+    array_radial, bevel_edges, mirror_mesh, shell_solid, subsurf_catmull_clark,
+};
 use sculta_core::primitives::{
     make_arc_tube, make_box, make_cone, make_cylinder, make_gear, make_pipe, make_revolve,
     make_sphere, make_torus, make_tube,
@@ -130,7 +134,11 @@ fn strip_parens(s: &str) -> &str {
 fn parse_vec3_tuple(s: &str) -> Vec3 {
     let parts = split_top_level(strip_parens(s));
     assert_eq!(parts.len(), 3, "bad 3-tuple: {s:?}");
-    let v = Vec3::new(parse_f64(parts[0]), parse_f64(parts[1]), parse_f64(parts[2]));
+    let v = Vec3::new(
+        parse_f64(parts[0]),
+        parse_f64(parts[1]),
+        parse_f64(parts[2]),
+    );
     assert!(v.is_finite(), "non-finite STEP vector: {s:?}");
     v
 }
@@ -174,7 +182,10 @@ fn parse_step_entities(step: &str) -> HashMap<usize, StepEntity> {
                 "CARTESIAN_POINT" => StepEntity::CartesianPoint(parse_vec3_tuple(args[1])),
                 "DIRECTION" => {
                     let d = parse_vec3_tuple(args[1]);
-                    assert!((d.len() - 1.0).abs() < 1e-5, "non-unit DIRECTION #{id}: {d:?}");
+                    assert!(
+                        (d.len() - 1.0).abs() < 1e-5,
+                        "non-unit DIRECTION #{id}: {d:?}"
+                    );
                     StepEntity::Direction(d)
                 }
                 "VECTOR" => StepEntity::Vector(parse_ref(args[1])),
@@ -187,7 +198,10 @@ fn parse_step_entities(step: &str) -> HashMap<usize, StepEntity> {
                 "ELLIPSE" => {
                     let a = parse_f64(args[2]);
                     let b = parse_f64(args[3]);
-                    assert!(a >= b - 1e-12 && b > 0.0, "invalid ELLIPSE #{id}: a={a} b={b}");
+                    assert!(
+                        a >= b - 1e-12 && b > 0.0,
+                        "invalid ELLIPSE #{id}: a={a} b={b}"
+                    );
                     StepEntity::Ellipse(parse_ref(args[1]), a, b)
                 }
                 "B_SPLINE_CURVE_WITH_KNOTS" => {
@@ -202,7 +216,11 @@ fn parse_step_entities(step: &str) -> HashMap<usize, StepEntity> {
                         .into_iter()
                         .map(parse_f64)
                         .collect();
-                    assert_eq!(mults.len(), knots.len(), "BSpline #{id} mult/knot len mismatch");
+                    assert_eq!(
+                        mults.len(),
+                        knots.len(),
+                        "BSpline #{id} mult/knot len mismatch"
+                    );
                     let mult_sum: usize = mults.iter().sum();
                     assert_eq!(
                         mult_sum,
@@ -223,22 +241,28 @@ fn parse_step_entities(step: &str) -> HashMap<usize, StepEntity> {
                 "CYLINDRICAL_SURFACE" => {
                     StepEntity::CylindricalSurface(parse_ref(args[1]), parse_f64(args[2]))
                 }
-                "CONICAL_SURFACE" => {
-                    StepEntity::ConicalSurface(parse_ref(args[1]), parse_f64(args[2]), parse_f64(args[3]))
-                }
+                "CONICAL_SURFACE" => StepEntity::ConicalSurface(
+                    parse_ref(args[1]),
+                    parse_f64(args[2]),
+                    parse_f64(args[3]),
+                ),
                 "SPHERICAL_SURFACE" => {
                     StepEntity::SphericalSurface(parse_ref(args[1]), parse_f64(args[2]))
                 }
-                "TOROIDAL_SURFACE" => {
-                    StepEntity::ToroidalSurface(parse_ref(args[1]), parse_f64(args[2]), parse_f64(args[3]))
-                }
+                "TOROIDAL_SURFACE" => StepEntity::ToroidalSurface(
+                    parse_ref(args[1]),
+                    parse_f64(args[2]),
+                    parse_f64(args[3]),
+                ),
                 "EDGE_CURVE" => StepEntity::EdgeCurve(
                     parse_ref(args[1]),
                     parse_ref(args[2]),
                     parse_ref(args[3]),
                     parse_bool(args[4]),
                 ),
-                "ORIENTED_EDGE" => StepEntity::OrientedEdge(parse_ref(args[3]), parse_bool(args[4])),
+                "ORIENTED_EDGE" => {
+                    StepEntity::OrientedEdge(parse_ref(args[3]), parse_bool(args[4]))
+                }
                 "EDGE_LOOP" => StepEntity::EdgeLoop(parse_ref_list(args[1])),
                 "VERTEX_LOOP" => StepEntity::VertexLoop(parse_ref(args[1])),
                 "FACE_OUTER_BOUND" | "FACE_BOUND" => StepEntity::FaceBound {
@@ -373,9 +397,7 @@ fn sample_edge_curve(
                 (d - dir * d.dot(dir)).len()
             };
             let end_err = dist_line(p0).max(dist_line(p1));
-            let pts: Vec<Vec3> = (0..=8)
-                .map(|i| p0 + (p1 - p0) * (i as f64 / 8.0))
-                .collect();
+            let pts: Vec<Vec3> = (0..=8).map(|i| p0 + (p1 - p0) * (i as f64 / 8.0)).collect();
             (pts, end_err)
         }
         Some(&StepEntity::Circle(ax_id, r)) => {
@@ -545,7 +567,9 @@ fn verify_step_brep(step: &str, max_allowed_surf_err: f64) -> StepStats {
             let surf = eval_surface(&ents, *surf_id);
             match surf {
                 AnalyticSurface::Plane { .. } => stats.planes += 1,
-                AnalyticSurface::Cylinder { radius, .. } => stats.cylinders.push((radius, *same_sense)),
+                AnalyticSurface::Cylinder { radius, .. } => {
+                    stats.cylinders.push((radius, *same_sense))
+                }
                 AnalyticSurface::Cone {
                     base_radius,
                     semi_angle,
@@ -605,7 +629,8 @@ fn verify_step_brep(step: &str, max_allowed_surf_err: f64) -> StepStats {
 
                             let p0 = get_vertex(&ents, *v0);
                             let p1 = get_vertex(&ents, *v1);
-                            let (samples, vc_err) = sample_edge_curve(&ents, *curve_id, p0, p1, *ec_ss);
+                            let (samples, vc_err) =
+                                sample_edge_curve(&ents, *curve_id, p0, p1, *ec_ss);
                             stats.max_vertex_curve_err = stats.max_vertex_curve_err.max(vc_err);
                             for pt in samples {
                                 let se = surf.signed_distance(pt).abs();
@@ -638,7 +663,10 @@ fn verify_step_brep(step: &str, max_allowed_surf_err: f64) -> StepStats {
         }
     }
 
-    assert!(stats.solids >= 1, "STEP file contained 0 MANIFOLD_SOLID_BREP solids");
+    assert!(
+        stats.solids >= 1,
+        "STEP file contained 0 MANIFOLD_SOLID_BREP solids"
+    );
     assert!(
         stats.max_vertex_curve_err <= max_allowed_surf_err,
         "vertex-on-curve error {:.3e} > {:.3e}",
@@ -658,7 +686,8 @@ fn verify_step_brep(step: &str, max_allowed_surf_err: f64) -> StepStats {
 fn flange_4_bore_lifts_to_exact_analytic_brep_step() {
     let plate = make_box(4.0, 2.0, 0.4, 1);
     let center_bore = make_cylinder(0.5, 1.0, 32, 2);
-    let with_center = boolean_op(&plate, &center_bore, BoolOp::Difference, Some("center"), 3).unwrap();
+    let with_center =
+        boolean_op(&plate, &center_bore, BoolOp::Difference, Some("center"), 3).unwrap();
     let corner_positions = [
         Vec3::new(-1.4, -0.5, 0.0),
         Vec3::new(-1.4, 0.5, 0.0),
@@ -679,8 +708,15 @@ fn flange_4_bore_lifts_to_exact_analytic_brep_step() {
     let step = String::from_utf8(write_step_bytes(&flange).unwrap()).unwrap();
     let stats = verify_step_brep(&step, 1e-6);
 
-    assert_eq!(stats.planes, 6, "flange must have exactly 6 PLANE faces, got {stats:?}");
-    assert_eq!(stats.cylinders.len(), 5, "flange must have 5 CYLINDRICAL_SURFACE bores: {stats:?}");
+    assert_eq!(
+        stats.planes, 6,
+        "flange must have exactly 6 PLANE faces, got {stats:?}"
+    );
+    assert_eq!(
+        stats.cylinders.len(),
+        5,
+        "flange must have 5 CYLINDRICAL_SURFACE bores: {stats:?}"
+    );
     assert!(
         stats.cylinders.iter().all(|&(_, ss)| !ss),
         "all 5 drilled bores must have same_sense = .F.: {:?}",
@@ -689,9 +725,16 @@ fn flange_4_bore_lifts_to_exact_analytic_brep_step() {
     let mut radii: Vec<f64> = stats.cylinders.iter().map(|&(r, _)| r).collect();
     radii.sort_by(|a, b| a.total_cmp(b));
     for &r in &radii[..4] {
-        assert!((r - 0.25).abs() < 1e-9, "expected bolt radius 0.25, got {r}");
+        assert!(
+            (r - 0.25).abs() < 1e-9,
+            "expected bolt radius 0.25, got {r}"
+        );
     }
-    assert!((radii[4] - 0.5).abs() < 1e-9, "expected center bore radius 0.5, got {}", radii[4]);
+    assert!(
+        (radii[4] - 0.5).abs() < 1e-9,
+        "expected center bore radius 0.5, got {}",
+        radii[4]
+    );
     assert_eq!(stats.circles.len(), 10, "expected 10 CIRCLE bore rims");
     assert_eq!(stats.lines, 12, "expected 12 box LINE edges");
     assert_eq!(stats.bsplines, 0);
@@ -714,9 +757,19 @@ fn cross_drilled_pipe_tee_lifts_curved_curved_ssi_bspline() {
     let stats = verify_step_brep(&step, 5e-5);
 
     assert_eq!(stats.planes, 2, "top and bottom cap planes: {stats:?}");
-    assert_eq!(stats.cylinders.len(), 2, "outer R=10 and cross-bore R=7: {stats:?}");
-    assert!(stats.cylinders.iter().any(|&(r, ss)| (r - 10.0).abs() < 1e-6 && ss));
-    assert!(stats.cylinders.iter().any(|&(r, ss)| (r - 7.0).abs() < 1e-6 && !ss));
+    assert_eq!(
+        stats.cylinders.len(),
+        2,
+        "outer R=10 and cross-bore R=7: {stats:?}"
+    );
+    assert!(stats
+        .cylinders
+        .iter()
+        .any(|&(r, ss)| (r - 10.0).abs() < 1e-6 && ss));
+    assert!(stats
+        .cylinders
+        .iter()
+        .any(|&(r, ss)| (r - 7.0).abs() < 1e-6 && !ss));
     assert_eq!(stats.circles.len(), 2, "top and bottom cap circles");
     assert_eq!(
         stats.bsplines, 2,
@@ -739,7 +792,10 @@ fn equal_radius_orthogonal_pipe_tee_handles_tangential_saddle() {
         stats.cylinders.len() >= 2,
         "expected analytic cylindrical branches, got {stats:?}"
     );
-    assert!(stats.cylinders.iter().all(|&(r, ss)| (r - 10.0).abs() < 1e-2 && ss));
+    assert!(stats
+        .cylinders
+        .iter()
+        .all(|&(r, ss)| (r - 10.0).abs() < 1e-2 && ss));
 }
 
 #[test]
@@ -751,8 +807,15 @@ fn hex_nut_keeps_flat_hex_planes_and_lifts_only_circular_bore() {
     let step = String::from_utf8(write_step_bytes(&nut).unwrap()).unwrap();
     let stats = verify_step_brep(&step, 1e-6);
 
-    assert_eq!(stats.planes, 8, "6 hex flats + top + bottom planes: {stats:?}");
-    assert_eq!(stats.cylinders.len(), 1, "only the R=4 bore should be cylindrical: {stats:?}");
+    assert_eq!(
+        stats.planes, 8,
+        "6 hex flats + top + bottom planes: {stats:?}"
+    );
+    assert_eq!(
+        stats.cylinders.len(),
+        1,
+        "only the R=4 bore should be cylindrical: {stats:?}"
+    );
     assert!((stats.cylinders[0].0 - 4.0).abs() < 1e-9 && !stats.cylinders[0].1);
     assert_eq!(stats.circles.len(), 2);
     assert_eq!(stats.lines, 18);
@@ -770,11 +833,18 @@ fn oblique_miter_cut_cylinder_emits_exact_ellipse() {
     let stats = verify_step_brep(&step, 1e-5);
 
     assert_eq!(stats.cylinders.len(), 1);
-    assert_eq!(stats.ellipses.len(), 1, "expected exact oblique ELLIPSE: {stats:?}");
+    assert_eq!(
+        stats.ellipses.len(),
+        1,
+        "expected exact oblique ELLIPSE: {stats:?}"
+    );
     let (a, b) = stats.ellipses[0];
     let expected_a = 5.0 / 30.0_f64.to_radians().cos();
     assert!((b - 5.0).abs() < 1e-6, "semi-minor {b} != 5.0");
-    assert!((a - expected_a).abs() < 1e-5, "semi-major {a} != {expected_a}");
+    assert!(
+        (a - expected_a).abs() < 1e-5,
+        "semi-major {a} != {expected_a}"
+    );
 }
 
 #[test]
@@ -785,7 +855,10 @@ fn cone_frustum_pipe_sphere_and_torus_all_lift_cleanly() {
     let st_cone = verify_step_brep(&s_cone, 1e-6);
     assert_eq!(st_cone.cones.len(), 1);
     assert_eq!(st_cone.planes, 1);
-    assert_eq!(st_cone.vertex_loops, 1, "pointed cone must emit VERTEX_LOOP apex");
+    assert_eq!(
+        st_cone.vertex_loops, 1,
+        "pointed cone must emit VERTEX_LOOP apex"
+    );
 
     // Frustum -> CONICAL_SURFACE + 2 CIRCLE caps
     let frustum = make_cone(6.0, 3.0, 10.0, 32, 2);
@@ -801,8 +874,14 @@ fn cone_frustum_pipe_sphere_and_torus_all_lift_cleanly() {
     let st_pipe = verify_step_brep(&s_pipe, 1e-6);
     assert_eq!(st_pipe.planes, 2);
     assert_eq!(st_pipe.cylinders.len(), 2);
-    assert!(st_pipe.cylinders.iter().any(|&(r, ss)| (r - 8.0).abs() < 1e-9 && ss));
-    assert!(st_pipe.cylinders.iter().any(|&(r, ss)| (r - 5.0).abs() < 1e-9 && !ss));
+    assert!(st_pipe
+        .cylinders
+        .iter()
+        .any(|&(r, ss)| (r - 8.0).abs() < 1e-9 && ss));
+    assert!(st_pipe
+        .cylinders
+        .iter()
+        .any(|&(r, ss)| (r - 5.0).abs() < 1e-9 && !ss));
 
     // Complete sphere -> 2-hemisphere SPHERICAL_SURFACE
     let sph = make_sphere(7.5, 24, 16, 4);
@@ -835,7 +914,11 @@ fn revolve_stepped_shaft_lifts_to_cylinders_cones_and_planes() {
     let stats = verify_step_brep(&step, 1e-6);
 
     assert_eq!(stats.planes, 2, "bottom and top planes: {stats:?}");
-    assert_eq!(stats.cylinders.len(), 2, "R=5 and R=3 cylindrical segments: {stats:?}");
+    assert_eq!(
+        stats.cylinders.len(),
+        2,
+        "R=5 and R=3 cylindrical segments: {stats:?}"
+    );
     assert_eq!(stats.cones.len(), 1, "tapered transition cone: {stats:?}");
     assert_eq!(stats.circles.len(), 4);
 }
@@ -883,9 +966,16 @@ fn mixed_analytic_and_faceted_solid_stitches_watertight() {
     let step = String::from_utf8(write_step_bytes(&hybrid).unwrap()).unwrap();
     let stats = verify_step_brep(&step, 1e-4);
 
-    assert_eq!(stats.cylinders.len(), 1, "drilled bore must remain analytic CYLINDRICAL_SURFACE");
+    assert_eq!(
+        stats.cylinders.len(),
+        1,
+        "drilled bore must remain analytic CYLINDRICAL_SURFACE"
+    );
     assert!((stats.cylinders[0].0 - 0.6).abs() < 1e-8 && !stats.cylinders[0].1);
-    assert!(stats.planes > 20, "organic subsurf skin stays cleanly stitched planar facets");
+    assert!(
+        stats.planes > 20,
+        "organic subsurf skin stays cleanly stitched planar facets"
+    );
 
     // Also test analytic plate unioned with involute gear teeth
     let gear = make_gear(12, 0.5, 1.0, 20.0, 1.0, 5).unwrap();
@@ -893,7 +983,10 @@ fn mixed_analytic_and_faceted_solid_stitches_watertight() {
     let combined = boolean_op(&gear, &boss, BoolOp::Union, Some("boss"), 7).unwrap();
     let s_gear = String::from_utf8(write_step_bytes(&combined).unwrap()).unwrap();
     let st_gear = verify_step_brep(&s_gear, 1e-4);
-    assert!(st_gear.cylinders.iter().any(|&(r, ss)| (r - 2.0).abs() < 1e-6 && ss));
+    assert!(st_gear
+        .cylinders
+        .iter()
+        .any(|&(r, ss)| (r - 2.0).abs() < 1e-6 && ss));
 }
 
 #[test]
@@ -902,7 +995,8 @@ fn coplanar_union_merges_planes_and_multi_solid_scene_units_work() {
     let mut b = make_box(10.0, 10.0, 10.0, 2);
     b.translate(Vec3::new(10.0, 0.0, 0.0));
     let merged = boolean_op(&a, &b, BoolOp::Union, Some("b"), 3).unwrap();
-    let s_merged = String::from_utf8(write_step_bytes_with_unit(&merged, Unit::Millimeter).unwrap()).unwrap();
+    let s_merged =
+        String::from_utf8(write_step_bytes_with_unit(&merged, Unit::Millimeter).unwrap()).unwrap();
     let st_merged = verify_step_brep(&s_merged, 1e-6);
     assert_eq!(
         st_merged.planes, 6,
@@ -927,7 +1021,8 @@ fn beveled_shelled_enclosure_lifts_outer_and_inner_fillet_cylinders() {
     let bev = bevel_edges(&b, &EdgeSelector::Vertical, 3.0, 4, 2).unwrap();
     let enc = shell_solid(&bev, 1.5, true, 3).unwrap();
 
-    let step = String::from_utf8(write_step_bytes_with_unit(&enc, Unit::Millimeter).unwrap()).unwrap();
+    let step =
+        String::from_utf8(write_step_bytes_with_unit(&enc, Unit::Millimeter).unwrap()).unwrap();
     let stats = verify_step_brep(&step, 1e-5);
 
     assert_eq!(
@@ -946,27 +1041,57 @@ fn beveled_shelled_enclosure_lifts_outer_and_inner_fillet_cylinders() {
         .filter(|&&(r, ss)| (r - 1.5).abs() < 1e-6 && !ss)
         .count();
     assert_eq!(outer_cnt, 4, "4 outer R=3.0 fillets: {:?}", stats.cylinders);
-    assert_eq!(inner_cnt, 4, "4 inner R=1.5 cavity fillets: {:?}", stats.cylinders);
-    assert_eq!(stats.planes, 11, "4 outer + 4 inner + bottom + floor + top rim planes: {stats:?}");
+    assert_eq!(
+        inner_cnt, 4,
+        "4 inner R=1.5 cavity fillets: {:?}",
+        stats.cylinders
+    );
+    assert_eq!(
+        stats.planes, 11,
+        "4 outer + 4 inner + bottom + floor + top rim planes: {stats:?}"
+    );
 }
 
 #[test]
 fn shelled_cylinder_cup_and_chamfered_cylinder_cone() {
     let cyl = make_cylinder(10.0, 20.0, 32, 1);
     let cup = shell_solid(&cyl, 1.5, true, 2).unwrap();
-    let s_cup = String::from_utf8(write_step_bytes_with_unit(&cup, Unit::Millimeter).unwrap()).unwrap();
+    let s_cup =
+        String::from_utf8(write_step_bytes_with_unit(&cup, Unit::Millimeter).unwrap()).unwrap();
     let st_cup = verify_step_brep(&s_cup, 1e-5);
-    assert_eq!(st_cup.planes, 3, "bottom, inner floor, top rim planes: {st_cup:?}");
-    assert_eq!(st_cup.cylinders.len(), 2, "outer R=10 and inner R=8.5 cylinders: {st_cup:?}");
-    assert!(st_cup.cylinders.iter().any(|&(r, ss)| (r - 10.0).abs() < 1e-6 && ss));
-    assert!(st_cup.cylinders.iter().any(|&(r, ss)| (r - 8.5).abs() < 1e-6 && !ss));
+    assert_eq!(
+        st_cup.planes, 3,
+        "bottom, inner floor, top rim planes: {st_cup:?}"
+    );
+    assert_eq!(
+        st_cup.cylinders.len(),
+        2,
+        "outer R=10 and inner R=8.5 cylinders: {st_cup:?}"
+    );
+    assert!(st_cup
+        .cylinders
+        .iter()
+        .any(|&(r, ss)| (r - 10.0).abs() < 1e-6 && ss));
+    assert!(st_cup
+        .cylinders
+        .iter()
+        .any(|&(r, ss)| (r - 8.5).abs() < 1e-6 && !ss));
 
     let chamf = bevel_edges(&cyl, &EdgeSelector::TopRim, 1.5, 1, 3).unwrap();
-    let s_chamf = String::from_utf8(write_step_bytes_with_unit(&chamf, Unit::Millimeter).unwrap()).unwrap();
+    let s_chamf =
+        String::from_utf8(write_step_bytes_with_unit(&chamf, Unit::Millimeter).unwrap()).unwrap();
     let st_chamf = verify_step_brep(&s_chamf, 1e-5);
     assert_eq!(st_chamf.planes, 2, "top + bottom planes: {st_chamf:?}");
-    assert_eq!(st_chamf.cylinders.len(), 1, "outer cylinder wall: {st_chamf:?}");
-    assert_eq!(st_chamf.cones.len(), 1, "45-deg chamfer CONICAL_SURFACE: {st_chamf:?}");
+    assert_eq!(
+        st_chamf.cylinders.len(),
+        1,
+        "outer cylinder wall: {st_chamf:?}"
+    );
+    assert_eq!(
+        st_chamf.cones.len(),
+        1,
+        "45-deg chamfer CONICAL_SURFACE: {st_chamf:?}"
+    );
     assert!((st_chamf.cones[0].1 - std::f64::consts::FRAC_PI_4).abs() < 1e-6);
 }
 
@@ -988,18 +1113,40 @@ fn mitered_tube_elbow_and_circular_arc_tube_lift_to_exact_conics() {
         String::from_utf8(write_step_bytes_with_unit(&elbow, Unit::Millimeter).unwrap()).unwrap();
     let st_elbow = verify_step_brep(&s_elbow, 1e-5);
     assert_eq!(st_elbow.planes, 2, "2 end caps: {st_elbow:?}");
-    assert_eq!(st_elbow.cylinders.len(), 2, "2 cylindrical legs: {st_elbow:?}");
-    assert_eq!(st_elbow.ellipses.len(), 1, "exact miter ELLIPSE joint: {st_elbow:?}");
-    assert_eq!(st_elbow.bsplines, 0, "zero BSplines on mitered tube elbow: {st_elbow:?}");
+    assert_eq!(
+        st_elbow.cylinders.len(),
+        2,
+        "2 cylindrical legs: {st_elbow:?}"
+    );
+    assert_eq!(
+        st_elbow.ellipses.len(),
+        1,
+        "exact miter ELLIPSE joint: {st_elbow:?}"
+    );
+    assert_eq!(
+        st_elbow.bsplines, 0,
+        "zero BSplines on mitered tube elbow: {st_elbow:?}"
+    );
 
     let handle = make_arc_tube(Vec3::ZERO, 15.0, 15.0, 0.0, 180.0, 3.0, 24, 24, 2).unwrap();
     let s_handle =
         String::from_utf8(write_step_bytes_with_unit(&handle, Unit::Millimeter).unwrap()).unwrap();
     let st_handle = verify_step_brep(&s_handle, 1e-5);
     assert_eq!(st_handle.planes, 2, "2 meridian end caps: {st_handle:?}");
-    assert_eq!(st_handle.tori.len(), 1, "1 toroidal arc surface: {st_handle:?}");
-    assert_eq!(st_handle.circles.len(), 2, "2 exact meridian CIRCLE caps: {st_handle:?}");
-    assert_eq!(st_handle.bsplines, 0, "zero BSplines on circular arc_tube: {st_handle:?}");
+    assert_eq!(
+        st_handle.tori.len(),
+        1,
+        "1 toroidal arc surface: {st_handle:?}"
+    );
+    assert_eq!(
+        st_handle.circles.len(),
+        2,
+        "2 exact meridian CIRCLE caps: {st_handle:?}"
+    );
+    assert_eq!(
+        st_handle.bsplines, 0,
+        "zero BSplines on circular arc_tube: {st_handle:?}"
+    );
 }
 
 #[test]
@@ -1011,7 +1158,10 @@ fn bevel_all_box_and_coaxial_dome_pipe_lift_cleanly() {
     let s_bev =
         String::from_utf8(write_step_bytes_with_unit(&part, Unit::Millimeter).unwrap()).unwrap();
     let st_bev = verify_step_brep(&s_bev, 1e-5);
-    assert_eq!(st_bev.planes, 26, "6 box + 12 edge chamfers + 8 corners: {st_bev:?}");
+    assert_eq!(
+        st_bev.planes, 26,
+        "6 box + 12 edge chamfers + 8 corners: {st_bev:?}"
+    );
     assert_eq!(st_bev.cylinders.len(), 1, "1 bore cylinder: {st_bev:?}");
     assert_eq!(st_bev.bsplines, 0);
 
@@ -1020,11 +1170,15 @@ fn bevel_all_box_and_coaxial_dome_pipe_lift_cleanly() {
     dome.translate(Vec3::new(0.0, 0.0, 10.0));
     let combined = boolean_op(&pipe_body, &dome, BoolOp::Union, Some("dome"), 7).unwrap();
     let s_dome =
-        String::from_utf8(write_step_bytes_with_unit(&combined, Unit::Millimeter).unwrap()).unwrap();
+        String::from_utf8(write_step_bytes_with_unit(&combined, Unit::Millimeter).unwrap())
+            .unwrap();
     let st_dome = verify_step_brep(&s_dome, 1e-5);
     assert_eq!(st_dome.cylinders.len(), 1);
     assert_eq!(st_dome.spheres.len(), 1);
-    assert_eq!(st_dome.bsplines, 0, "coaxial cyl∩sphere must lift to exact CIRCLE: {st_dome:?}");
+    assert_eq!(
+        st_dome.bsplines, 0,
+        "coaxial cyl∩sphere must lift to exact CIRCLE: {st_dome:?}"
+    );
 }
 
 #[test]
@@ -1063,8 +1217,11 @@ fn ap214_colors_and_multi_part_assembly_hierarchy_emit_valid_step() {
     }
 
     let asm_step = String::from_utf8(
-        write_scene_step_bytes_with_unit(&[("base_plate", &base), ("brass_pin", &pin)], Unit::Millimeter)
-            .unwrap(),
+        write_scene_step_bytes_with_unit(
+            &[("base_plate", &base), ("brass_pin", &pin)],
+            Unit::Millimeter,
+        )
+        .unwrap(),
     )
     .unwrap();
     let stats = verify_step_brep(&asm_step, 1e-5);

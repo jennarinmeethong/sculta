@@ -22,10 +22,18 @@ fn scene_cached_invariants_preserve_parity_across_tx_and_avoid_recomputation() {
     let base_arc = Arc::clone(s.get_part("base").unwrap());
     let obs_v1 = s.observe(0.0, None);
     assert!(obs_v1.ok);
-    assert_eq!(s.get_invariants("base").unwrap().faces, MeshInvariants::compute(&base_arc).faces);
+    assert_eq!(
+        s.get_invariants("base").unwrap().faces,
+        MeshInvariants::compute(&base_arc).faces
+    );
 
     s.checkpoint("v1");
-    eval_script(&mut s, Dialect::Pipe, "base = box(5, 5, 5)\nextra = cyl(0.5, 2, at=(-3, 0, 0))").unwrap();
+    eval_script(
+        &mut s,
+        Dialect::Pipe,
+        "base = box(5, 5, 5)\nextra = cyl(0.5, 2, at=(-3, 0, 0))",
+    )
+    .unwrap();
     assert!(!Arc::ptr_eq(&base_arc, s.get_part("base").unwrap()));
 
     s.rollback("v1").unwrap();
@@ -54,7 +62,10 @@ fn scene_cached_invariants_preserve_parity_across_tx_and_avoid_recomputation() {
     }
     let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let limit_ms = if cfg!(debug_assertions) { 500.0 } else { 50.0 };
-    assert!(dt_ms < limit_ms, "50 cached observe() calls took {dt_ms:.2}ms (limit {limit_ms:.1}ms)");
+    assert!(
+        dt_ms < limit_ms,
+        "50 cached observe() calls took {dt_ms:.2}ms (limit {limit_ms:.1}ms)"
+    );
 }
 
 #[test]
@@ -73,8 +84,15 @@ fn observe_prints_err_header_for_invalid_open_mesh_in_non_strict_scene() {
         "expected ERR header, got:\n{}",
         obs.text
     );
-    assert!(!obs.text.starts_with("OK ["), "invalid scene must never report OK header");
-    assert!(obs.text.contains("WARN:"), "expected WARN line:\n{}", obs.text);
+    assert!(
+        !obs.text.starts_with("OK ["),
+        "invalid scene must never report OK header"
+    );
+    assert!(
+        obs.text.contains("WARN:"),
+        "expected WARN line:\n{}",
+        obs.text
+    );
 
     // Also verify with non-default unit suffix.
     s.unit = sculta_core::Unit::Millimeter;
@@ -98,9 +116,7 @@ fn unknown_checkpoint_lists_available_tags_when_non_empty() {
     s.checkpoint("beta");
     let err = s.rollback("gamma").unwrap_err().to_string();
     assert!(
-        err.contains("unknown checkpoint 'gamma'")
-            && err.contains("alpha")
-            && err.contains("beta"),
+        err.contains("unknown checkpoint 'gamma'") && err.contains("alpha") && err.contains("beta"),
         "expected available checkpoint names in error, got: {err}"
     );
 
@@ -149,7 +165,8 @@ fn pipeline_readable_tokens_named_queries_line_numbers_and_fast_disjoint_at_batc
     );
 
     // 3. Unknown identifier suggests close variable/part names.
-    let id_err = eval_script(&mut s, Dialect::Pipe, "flange = box(2, 2, 1)\ncopy = flnge").unwrap_err();
+    let id_err =
+        eval_script(&mut s, Dialect::Pipe, "flange = box(2, 2, 1)\ncopy = flnge").unwrap_err();
     assert!(
         id_err.contains("unknown identifier 'flnge'") && id_err.contains("did you mean 'flange'"),
         "id_err={id_err}"
@@ -167,10 +184,26 @@ fn pipeline_readable_tokens_named_queries_line_numbers_and_fast_disjoint_at_batc
          area2 = section(box(2, 2, 2), 0.0)",
     )
     .unwrap();
-    assert!(obs.text.contains("query: clearance(shaft, collar):"), "obs={}", obs.text);
-    assert!(obs.text.contains("query: clearance(a, b):"), "obs={}", obs.text);
-    assert!(obs.text.contains("query: section(shaft, z=0.000):"), "obs={}", obs.text);
-    assert!(obs.text.contains("query: section(part, z=0.000):"), "obs={}", obs.text);
+    assert!(
+        obs.text.contains("query: clearance(shaft, collar):"),
+        "obs={}",
+        obs.text
+    );
+    assert!(
+        obs.text.contains("query: clearance(a, b):"),
+        "obs={}",
+        obs.text
+    );
+    assert!(
+        obs.text.contains("query: section(shaft, z=0.000):"),
+        "obs={}",
+        obs.text
+    );
+    assert!(
+        obs.text.contains("query: section(part, z=0.000):"),
+        "obs={}",
+        obs.text
+    );
 
     // 5. at=[...] with 30 disjoint primitives (including an out-of-order point inside the union AABB!)
     // runs fast without false CSG unions.
@@ -186,6 +219,13 @@ pins = cyl(0.2, 1.0, segs=16, at=pts)";
     let inv = s_batch.get_invariants("pins").unwrap();
     assert_eq!(inv.components, 30);
     assert!(inv.watertight && inv.non_manifold_edges == 0);
-    let limit_ms = if cfg!(debug_assertions) { 3000.0 } else { 500.0 };
-    assert!(dt_ms < limit_ms, "30 disjoint at=[...] primitives took {dt_ms:.2}ms (limit {limit_ms:.1}ms)");
+    let limit_ms = if cfg!(debug_assertions) {
+        3000.0
+    } else {
+        500.0
+    };
+    assert!(
+        dt_ms < limit_ms,
+        "30 disjoint at=[...] primitives took {dt_ms:.2}ms (limit {limit_ms:.1}ms)"
+    );
 }

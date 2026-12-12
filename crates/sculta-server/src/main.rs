@@ -45,7 +45,11 @@ impl ReadLineError {
     }
 }
 
-fn read_line_limited<R: BufRead>(reader: &mut R, buf: &mut String, max_bytes: usize) -> Result<usize, ReadLineError> {
+fn read_line_limited<R: BufRead>(
+    reader: &mut R,
+    buf: &mut String,
+    max_bytes: usize,
+) -> Result<usize, ReadLineError> {
     buf.clear();
     let mut raw: Vec<u8> = Vec::new();
     loop {
@@ -223,16 +227,31 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
     let t0 = Instant::now();
     let req: Value = match serde_json::from_slice(body) {
         Ok(v) => v,
-        Err(e) => return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": format!("invalid JSON: {e}") })),
+        Err(e) => {
+            return HttpResponse::json(
+                400,
+                "Bad Request",
+                json!({ "ok": false, "error": format!("invalid JSON: {e}") }),
+            )
+        }
     };
     let Some(code) = req.get("code").and_then(|v| v.as_str()) else {
-        return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": "missing 'code' string" }));
+        return HttpResponse::json(
+            400,
+            "Bad Request",
+            json!({ "ok": false, "error": "missing 'code' string" }),
+        );
     };
     let strict = req.get("strict").and_then(|v| v.as_bool()).unwrap_or(true);
-    let dialect_s = req.get("dialect").and_then(|v| v.as_str()).unwrap_or("pipe");
+    let dialect_s = req
+        .get("dialect")
+        .and_then(|v| v.as_str())
+        .unwrap_or("pipe");
     let dialect = match Dialect::parse_name(dialect_s) {
         Ok(d) => d,
-        Err(e) => return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e })),
+        Err(e) => {
+            return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e }))
+        }
     };
     let format = req
         .get("format")
@@ -248,7 +267,9 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
     if let Some(u) = req.get("unit").and_then(|v| v.as_str()) {
         match sculta_core::Unit::parse(u) {
             Ok(unit) => scene.unit = unit,
-            Err(e) => return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e })),
+            Err(e) => {
+                return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e }))
+            }
         }
     }
     scene.allow_fs_import = false; // Zero host filesystem access in multi-tenant server!
@@ -274,37 +295,59 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
 
     let obs = match eval_script(&mut scene, dialect, code) {
         Ok(o) => o,
-        Err(e) => return HttpResponse::json(422, "Unprocessable Entity", json!({ "ok": false, "error": e })),
+        Err(e) => {
+            return HttpResponse::json(
+                422,
+                "Unprocessable Entity",
+                json!({ "ok": false, "error": e }),
+            )
+        }
     };
     let ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     if format == "text" {
         let mut resp = HttpResponse::text(200, "OK", obs.text);
-        resp.headers.push(("X-Sculta-Exec-Ms".into(), format!("{ms:.2}")));
+        resp.headers
+            .push(("X-Sculta-Exec-Ms".into(), format!("{ms:.2}")));
         return resp;
     }
     if format == "json" {
-        let mut resp = HttpResponse::json(200, "OK", json!({
-            "ok": obs.ok,
-            "elapsed_ms": (ms * 100.0).round() / 100.0,
-            "text": obs.text,
-            "parts": obs.parts,
-            "diff": obs.diff,
-            "warnings": obs.warnings,
-        }));
-        resp.headers.push(("X-Sculta-Exec-Ms".into(), format!("{ms:.2}")));
+        let mut resp = HttpResponse::json(
+            200,
+            "OK",
+            json!({
+                "ok": obs.ok,
+                "elapsed_ms": (ms * 100.0).round() / 100.0,
+                "text": obs.text,
+                "parts": obs.parts,
+                "diff": obs.diff,
+                "warnings": obs.warnings,
+            }),
+        );
+        resp.headers
+            .push(("X-Sculta-Exec-Ms".into(), format!("{ms:.2}")));
         return resp;
     }
 
     let mesh = match scene.merged_mesh(part) {
         Ok(m) => m,
-        Err(e) => return HttpResponse::json(422, "Unprocessable Entity", json!({ "ok": false, "error": e.to_string() })),
+        Err(e) => {
+            return HttpResponse::json(
+                422,
+                "Unprocessable Entity",
+                json!({ "ok": false, "error": e.to_string() }),
+            )
+        }
     };
     let inv = MeshInvariants::compute(&mesh);
     let out_bytes = match format.as_str() {
         "png" => sculta_core::render::render_quad_png_bytes(&mesh, size),
-        "svg" => sculta_core::render::render_blueprint_svg_string_with_unit(&mesh, part.unwrap_or("SCULTA PART"), scene.unit)
-            .map(|s| s.into_bytes()),
+        "svg" => sculta_core::render::render_blueprint_svg_string_with_unit(
+            &mesh,
+            part.unwrap_or("SCULTA PART"),
+            scene.unit,
+        )
+        .map(|s| s.into_bytes()),
         other => scene.export_mesh_bytes(&mesh, other),
     };
     match out_bytes {
@@ -313,9 +356,15 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
             reason: "OK",
             content_type: content_type_for(&format),
             headers: vec![
-                ("X-Sculta-Exec-Ms".into(), format!("{:.2}", t0.elapsed().as_secs_f64() * 1000.0)),
+                (
+                    "X-Sculta-Exec-Ms".into(),
+                    format!("{:.2}", t0.elapsed().as_secs_f64() * 1000.0),
+                ),
                 ("X-Sculta-Watertight".into(), inv.watertight.to_string()),
-                ("X-Sculta-NonManifold".into(), inv.non_manifold_edges.to_string()),
+                (
+                    "X-Sculta-NonManifold".into(),
+                    inv.non_manifold_edges.to_string(),
+                ),
                 ("X-Sculta-Verts".into(), inv.verts.to_string()),
                 ("X-Sculta-Faces".into(), inv.faces.to_string()),
             ],
@@ -329,12 +378,25 @@ fn handle_process(body: &[u8]) -> HttpResponse {
     let t0 = Instant::now();
     let req: Value = match serde_json::from_slice(body) {
         Ok(v) => v,
-        Err(e) => return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": format!("invalid JSON: {e}") })),
+        Err(e) => {
+            return HttpResponse::json(
+                400,
+                "Bad Request",
+                json!({ "ok": false, "error": format!("invalid JSON: {e}") }),
+            )
+        }
     };
     let Some(b64) = req.get("asset_base64").and_then(|v| v.as_str()) else {
-        return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": "missing 'asset_base64'" }));
+        return HttpResponse::json(
+            400,
+            "Bad Request",
+            json!({ "ok": false, "error": "missing 'asset_base64'" }),
+        );
     };
-    let in_fmt = req.get("input_format").and_then(|v| v.as_str()).unwrap_or("glb");
+    let in_fmt = req
+        .get("input_format")
+        .and_then(|v| v.as_str())
+        .unwrap_or("glb");
     let out_fmt = req
         .get("output_format")
         .and_then(|v| v.as_str())
@@ -345,17 +407,27 @@ fn handle_process(body: &[u8]) -> HttpResponse {
 
     let raw = match base64_decode(b64) {
         Ok(b) => b,
-        Err(e) => return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e })),
+        Err(e) => {
+            return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e }))
+        }
     };
     let yup = req.get("yup").and_then(|v| v.as_bool());
     let mut mesh = match sculta_core::import::import_mesh_bytes_with_opts(&raw, in_fmt, yup) {
         Ok(m) => m,
-        Err(e) => return HttpResponse::json(422, "Unprocessable Entity", json!({ "ok": false, "error": e })),
+        Err(e) => {
+            return HttpResponse::json(
+                422,
+                "Unprocessable Entity",
+                json!({ "ok": false, "error": e }),
+            )
+        }
     };
     let out_unit = match req.get("unit").and_then(|v| v.as_str()) {
         Some(u) => match sculta_core::Unit::parse(u) {
             Ok(unit) => unit,
-            Err(e) => return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e })),
+            Err(e) => {
+                return HttpResponse::json(400, "Bad Request", json!({ "ok": false, "error": e }))
+            }
         },
         None => sculta_core::Unit::default(),
     };
@@ -385,7 +457,13 @@ fn handle_process(body: &[u8]) -> HttpResponse {
                 json!({ "ok": false, "error": "'scale' must be a non-zero number or 3-element array [sx, sy, sz]" }),
             );
         };
-        if !sx.is_finite() || !sy.is_finite() || !sz.is_finite() || sx.abs() <= 1e-9 || sy.abs() <= 1e-9 || sz.abs() <= 1e-9 {
+        if !sx.is_finite()
+            || !sy.is_finite()
+            || !sz.is_finite()
+            || sx.abs() <= 1e-9
+            || sy.abs() <= 1e-9
+            || sz.abs() <= 1e-9
+        {
             return HttpResponse::json(
                 400,
                 "Bad Request",
@@ -394,26 +472,43 @@ fn handle_process(body: &[u8]) -> HttpResponse {
         }
         mesh.scale(sculta_core::math::Vec3::new(sx, sy, sz));
     }
-    if req.get("center_z0").and_then(|v| v.as_bool()).unwrap_or(false) {
+    if req
+        .get("center_z0")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
         let bb = mesh.aabb();
         let c = bb.center();
         mesh.translate(sculta_core::math::Vec3::new(-c.x, -c.y, -bb.min.z));
     }
     let decimate_ratio = req.get("decimate").and_then(|v| v.as_f64());
-    let target_faces = req.get("target_faces").and_then(|v| v.as_u64()).map(|n| n as usize);
+    let target_faces = req
+        .get("target_faces")
+        .and_then(|v| v.as_u64())
+        .map(|n| n as usize);
     if decimate_ratio.is_some() || target_faces.is_some() {
         let ratio = decimate_ratio.unwrap_or(1.0);
         mesh = match sculta_core::ops::decimate_mesh(&mesh, ratio, target_faces, 1) {
             Ok(m) => m,
-            Err(e) => return HttpResponse::json(422, "Unprocessable Entity", json!({ "ok": false, "error": e })),
+            Err(e) => {
+                return HttpResponse::json(
+                    422,
+                    "Unprocessable Entity",
+                    json!({ "ok": false, "error": e }),
+                )
+            }
         };
     }
 
     let inv = MeshInvariants::compute(&mesh);
     let out_bytes = match out_fmt.as_str() {
         "png" => sculta_core::render::render_quad_png_bytes(&mesh, size),
-        "svg" => sculta_core::render::render_blueprint_svg_string_with_unit(&mesh, "PROCESSED ITEM", out_unit)
-            .map(|s| s.into_bytes()),
+        "svg" => sculta_core::render::render_blueprint_svg_string_with_unit(
+            &mesh,
+            "PROCESSED ITEM",
+            out_unit,
+        )
+        .map(|s| s.into_bytes()),
         other => sculta_core::export::export_mesh_bytes_with_unit(&mesh, other, out_unit),
     };
     match out_bytes {
@@ -422,9 +517,15 @@ fn handle_process(body: &[u8]) -> HttpResponse {
             reason: "OK",
             content_type: content_type_for(&out_fmt),
             headers: vec![
-                ("X-Sculta-Exec-Ms".into(), format!("{:.2}", t0.elapsed().as_secs_f64() * 1000.0)),
+                (
+                    "X-Sculta-Exec-Ms".into(),
+                    format!("{:.2}", t0.elapsed().as_secs_f64() * 1000.0),
+                ),
                 ("X-Sculta-Watertight".into(), inv.watertight.to_string()),
-                ("X-Sculta-NonManifold".into(), inv.non_manifold_edges.to_string()),
+                (
+                    "X-Sculta-NonManifold".into(),
+                    inv.non_manifold_edges.to_string(),
+                ),
                 ("X-Sculta-Verts".into(), inv.verts.to_string()),
                 ("X-Sculta-Faces".into(), inv.faces.to_string()),
             ],
@@ -437,14 +538,20 @@ fn handle_process(body: &[u8]) -> HttpResponse {
 fn send_read_line_error(err: ReadLineError, is_header: bool, stream: &mut TcpStream) {
     match err {
         ReadLineError::TimedOut => {
-            HttpResponse::json(408, "Request Timeout", json!({ "error": err.as_str() })).write_to(stream);
-        }
-        ReadLineError::TooLong if is_header => {
-            HttpResponse::json(431, "Request Header Fields Too Large", json!({ "error": err.as_str() }))
+            HttpResponse::json(408, "Request Timeout", json!({ "error": err.as_str() }))
                 .write_to(stream);
         }
+        ReadLineError::TooLong if is_header => {
+            HttpResponse::json(
+                431,
+                "Request Header Fields Too Large",
+                json!({ "error": err.as_str() }),
+            )
+            .write_to(stream);
+        }
         _ => {
-            HttpResponse::json(400, "Bad Request", json!({ "error": err.as_str() })).write_to(stream);
+            HttpResponse::json(400, "Bad Request", json!({ "error": err.as_str() }))
+                .write_to(stream);
         }
     }
 }
@@ -480,7 +587,12 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
     }
     let parts: Vec<&str> = req_line.split_whitespace().collect();
     if parts.len() < 2 {
-        HttpResponse::json(400, "Bad Request", json!({ "error": "malformed HTTP request" })).write_to(&mut stream);
+        HttpResponse::json(
+            400,
+            "Bad Request",
+            json!({ "error": "malformed HTTP request" }),
+        )
+        .write_to(&mut stream);
         return;
     }
     let method = parts[0];
@@ -509,14 +621,24 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
         }
         header_lines += 1;
         if header_lines > 128 {
-            HttpResponse::json(431, "Request Header Fields Too Large", json!({ "error": "too many headers" })).write_to(&mut stream);
+            HttpResponse::json(
+                431,
+                "Request Header Fields Too Large",
+                json!({ "error": "too many headers" }),
+            )
+            .write_to(&mut stream);
             return;
         }
         if let Some((k, v)) = trimmed.split_once(':') {
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
         }
         if headers.len() > 64 {
-            HttpResponse::json(431, "Request Header Fields Too Large", json!({ "error": "too many headers" })).write_to(&mut stream);
+            HttpResponse::json(
+                431,
+                "Request Header Fields Too Large",
+                json!({ "error": "too many headers" }),
+            )
+            .write_to(&mut stream);
             return;
         }
     }
@@ -525,7 +647,12 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
         .get("transfer-encoding")
         .is_some_and(|te| te.to_ascii_lowercase().contains("chunked"))
     {
-        HttpResponse::json(501, "Not Implemented", json!({ "error": "chunked transfer-encoding not supported; send Content-Length" })).write_to(&mut stream);
+        HttpResponse::json(
+            501,
+            "Not Implemented",
+            json!({ "error": "chunked transfer-encoding not supported; send Content-Length" }),
+        )
+        .write_to(&mut stream);
         return;
     }
 
@@ -534,14 +661,23 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
         Some(raw) => match raw.parse::<usize>() {
             Ok(n) => n,
             Err(_) => {
-                HttpResponse::json(400, "Bad Request", json!({ "error": "invalid Content-Length header" }))
-                    .write_to(&mut stream);
+                HttpResponse::json(
+                    400,
+                    "Bad Request",
+                    json!({ "error": "invalid Content-Length header" }),
+                )
+                .write_to(&mut stream);
                 return;
             }
         },
     };
     if content_len > MAX_BODY_BYTES {
-        HttpResponse::json(413, "Payload Too Large", json!({ "error": format!("payload exceeds {MAX_BODY_BYTES} bytes") })).write_to(&mut stream);
+        HttpResponse::json(
+            413,
+            "Payload Too Large",
+            json!({ "error": format!("payload exceeds {MAX_BODY_BYTES} bytes") }),
+        )
+        .write_to(&mut stream);
         return;
     }
     if content_len > 0
@@ -557,14 +693,22 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
         let mut read_total = 0usize;
         while read_total < content_len {
             if !apply_remaining_deadline(&mut reader, deadline) {
-                HttpResponse::json(408, "Request Timeout", json!({ "error": "request body read timeout" }))
-                    .write_to(&mut stream);
+                HttpResponse::json(
+                    408,
+                    "Request Timeout",
+                    json!({ "error": "request body read timeout" }),
+                )
+                .write_to(&mut stream);
                 return;
             }
             match reader.read(&mut body[read_total..]) {
                 Ok(0) => {
-                    HttpResponse::json(400, "Bad Request", json!({ "error": "incomplete request body" }))
-                        .write_to(&mut stream);
+                    HttpResponse::json(
+                        400,
+                        "Bad Request",
+                        json!({ "error": "incomplete request body" }),
+                    )
+                    .write_to(&mut stream);
                     return;
                 }
                 Ok(n) => read_total += n,
@@ -573,13 +717,21 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
                     if e.kind() == std::io::ErrorKind::TimedOut
                         || e.kind() == std::io::ErrorKind::WouldBlock =>
                 {
-                    HttpResponse::json(408, "Request Timeout", json!({ "error": "request body read timeout" }))
-                        .write_to(&mut stream);
+                    HttpResponse::json(
+                        408,
+                        "Request Timeout",
+                        json!({ "error": "request body read timeout" }),
+                    )
+                    .write_to(&mut stream);
                     return;
                 }
                 Err(_) => {
-                    HttpResponse::json(400, "Bad Request", json!({ "error": "incomplete request body" }))
-                        .write_to(&mut stream);
+                    HttpResponse::json(
+                        400,
+                        "Bad Request",
+                        json!({ "error": "incomplete request body" }),
+                    )
+                    .write_to(&mut stream);
                     return;
                 }
             }
@@ -634,8 +786,13 @@ fn handle_connection(mut stream: TcpStream, workers: usize) {
 
 fn send_503(mut s: TcpStream, reason: &'static str) {
     let _ = s.set_write_timeout(Some(Duration::from_millis(250)));
-    let mut resp = HttpResponse::json(503, "Service Unavailable", json!({ "ok": false, "error": reason }));
-    resp.headers.push(("Retry-After".to_string(), "1".to_string()));
+    let mut resp = HttpResponse::json(
+        503,
+        "Service Unavailable",
+        json!({ "ok": false, "error": reason }),
+    );
+    resp.headers
+        .push(("Retry-After".to_string(), "1".to_string()));
     resp.write_to(&mut s);
 }
 
@@ -645,7 +802,10 @@ fn main() {
         eprintln!("ERR: failed to bind {}: {e}", cfg.bind);
         std::process::exit(1);
     });
-    eprintln!("sculta-server {VERSION} listening on http://{} (workers={})", cfg.bind, cfg.workers);
+    eprintln!(
+        "sculta-server {VERSION} listening on http://{} (workers={})",
+        cfg.bind, cfg.workers
+    );
 
     // Bounded worker pool using standard library channels (zero external crates)
     let (tx, rx) = mpsc::sync_channel::<TcpStream>(cfg.workers * 8);
@@ -705,10 +865,16 @@ mod tests {
     fn read_line_limited_distinguishes_too_long_and_invalid_utf8() {
         let mut line = String::new();
         let mut r1 = BufReader::new(Cursor::new(b"abcdef\n"));
-        assert_eq!(read_line_limited(&mut r1, &mut line, 4), Err(ReadLineError::TooLong));
+        assert_eq!(
+            read_line_limited(&mut r1, &mut line, 4),
+            Err(ReadLineError::TooLong)
+        );
 
         let mut r2 = BufReader::new(Cursor::new(b"\xff\xfe\n"));
-        assert_eq!(read_line_limited(&mut r2, &mut line, 32), Err(ReadLineError::InvalidUtf8));
+        assert_eq!(
+            read_line_limited(&mut r2, &mut line, 32),
+            Err(ReadLineError::InvalidUtf8)
+        );
     }
 
     #[test]
@@ -721,10 +887,14 @@ mod tests {
     }
 
     fn base64_encode(bytes: &[u8]) -> String {
-        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::new();
         for chunk in bytes.chunks(3) {
-            let n = chunk.iter().enumerate().fold(0u32, |n, (i, &b)| n | (u32::from(b) << (16 - 8 * i)));
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |n, (i, &b)| n | (u32::from(b) << (16 - 8 * i)));
             for i in 0..4 {
                 if i <= chunk.len() {
                     out.push(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize] as char);
@@ -751,13 +921,19 @@ mod tests {
             });
             let resp = handle_process(body.to_string().as_bytes());
             assert_eq!(resp.status, 200, "{in_fmt}->{out_fmt} unit={unit}");
-            sculta_core::import::import_mesh_bytes(&resp.body, out_fmt).unwrap().aabb().size()
+            sculta_core::import::import_mesh_bytes(&resp.body, out_fmt)
+                .unwrap()
+                .aabb()
+                .size()
         };
         let close = |a: Vec3, b: Vec3| (a - b).len() < 1e-6 * b.len();
 
         // A GLB is in metres on both ends, so GLB -> GLB keeps its size for every unit.
         let glb = export_mesh_bytes(&make_box(0.1, 0.2, 0.3, 1), "glb").unwrap();
-        let metres = sculta_core::import::read_glb_bytes(&glb).unwrap().aabb().size();
+        let metres = sculta_core::import::read_glb_bytes(&glb)
+            .unwrap()
+            .aabb()
+            .size();
         for unit in ["m", "cm", "mm", "in"] {
             let size = process("glb", &glb, "glb", unit);
             assert!(close(size, metres), "unit={unit}: {size:?} != {metres:?}");
@@ -807,7 +983,10 @@ mod tests {
             .unwrap();
         let mut resp2 = String::new();
         c2.read_to_string(&mut resp2).unwrap();
-        assert!(resp2.starts_with("HTTP/1.1 400 Bad Request\r\n"), "got: {resp2}");
+        assert!(
+            resp2.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "got: {resp2}"
+        );
 
         srv.join().unwrap();
     }

@@ -47,12 +47,7 @@ pin = cyl(4.5, 18, segs=32)
         summary.total_surfaces
     );
     assert!(
-        summary
-            .total_surfaces
-            .get("Cylinder")
-            .copied()
-            .unwrap_or(0)
-            >= 2,
+        summary.total_surfaces.get("Cylinder").copied().unwrap_or(0) >= 2,
         "expected analytic Cylinder faces in STEP, got {:?}",
         summary.total_surfaces
     );
@@ -102,7 +97,11 @@ fn nurbs_coons_patch_evaluates_and_tessellates() {
     let (mid, n) = patch.eval_point_and_normal(0.5, 0.5);
     assert!((mid.x - 5.0).abs() < 1e-6);
     assert!((mid.y - 5.0).abs() < 1e-6);
-    assert!(mid.z > 1.0, "dome midpoint should arch upward, got {}", mid.z);
+    assert!(
+        mid.z > 1.0,
+        "dome midpoint should arch upward, got {}",
+        mid.z
+    );
     assert!(n.z.abs() > 0.9, "midpoint normal should point near ±Z");
 
     let mesh = patch
@@ -232,8 +231,14 @@ plate = box(40, 40, 10) | cut(cyl(8.0, 20, segs=32))
             concave_bore,
             ..
         } => {
-            assert!((diameter - 16.0).abs() < 1e-2, "expected O16 bore, got {diameter}");
-            assert!(concave_bore, "inner hole should be classified as concave_bore");
+            assert!(
+                (diameter - 16.0).abs() < 1e-2,
+                "expected O16 bore, got {diameter}"
+            );
+            assert!(
+                concave_bore,
+                "inner hole should be classified as concave_bore"
+            );
         }
         other => panic!("expected Cylinder bore surface, got {other:?}"),
     }

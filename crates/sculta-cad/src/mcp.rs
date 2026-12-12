@@ -203,7 +203,10 @@ pub fn handle_request_with_roots(req: &Value, roots: &[PathBuf]) -> Option<Value
         "tools/call" => {
             let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
             let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             let (payload, is_error) = match dispatch_tool(tool_name, &args, roots) {
                 Ok(val) => (val, false),
                 Err(msg) => (json!({ "error": msg }), true),
@@ -344,7 +347,9 @@ fn tool_iso_fit(args: &Value) -> std::result::Result<Value, String> {
     let nominal = args
         .get("nominal_mm")
         .and_then(|v| v.as_f64())
-        .ok_or_else(|| "provide either 'fastener' or ('nominal_mm', 'hole', 'shaft')".to_string())?;
+        .ok_or_else(|| {
+            "provide either 'fastener' or ('nominal_mm', 'hole', 'shaft')".to_string()
+        })?;
     let hole = req_str(args, "hole")?;
     let shaft = req_str(args, "shaft")?;
     let fit = compute_iso_fit(nominal, hole, shaft).map_err(|e| e.to_string())?;

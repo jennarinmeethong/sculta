@@ -369,7 +369,11 @@ impl AnalyticSurface {
     #[must_use]
     pub fn oriented_normal(&self, p: Vec3, same_sense: bool) -> Vec3 {
         let n = self.unit_normal(p);
-        if same_sense { n } else { -n }
+        if same_sense {
+            n
+        } else {
+            -n
+        }
     }
 
     /// Exact closed-form orthogonal projection of `p` onto this surface.
@@ -852,7 +856,9 @@ impl AnalyticSurface {
             ) => {
                 let d = ob - oa;
                 let perp = d - aa * d.dot(aa);
-                aa.dot(ab).abs() > 1.0 - 1e-8 && (ra - rb).abs() <= dist_tol && perp.len() <= dist_tol
+                aa.dot(ab).abs() > 1.0 - 1e-8
+                    && (ra - rb).abs() <= dist_tol
+                    && perp.len() <= dist_tol
             }
             (
                 Self::Sphere {
@@ -917,7 +923,10 @@ pub fn solve_3x3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
         for row in (col + 1)..3 {
             let factor = a[row][col] / diag;
             a[row][col] = 0.0;
-            for (dst, &src) in a[row][(col + 1)..3].iter_mut().zip(&pivot_row[(col + 1)..3]) {
+            for (dst, &src) in a[row][(col + 1)..3]
+                .iter_mut()
+                .zip(&pivot_row[(col + 1)..3])
+            {
                 *dst -= factor * src;
             }
             b[row] -= factor * b[col];
@@ -965,11 +974,7 @@ pub fn snap_3_surfaces(
         if det < 1e-6 {
             return None;
         }
-        let j = [
-            [g0.x, g0.y, g0.z],
-            [g1.x, g1.y, g1.z],
-            [g2.x, g2.y, g2.z],
-        ];
+        let j = [[g0.x, g0.y, g0.z], [g1.x, g1.y, g1.z], [g2.x, g2.y, g2.z]];
         let step = solve_3x3(j, [-f0, -f1, -f2])?;
         let dp = Vec3::new(step[0], step[1], step[2]);
         let dp_len = dp.len();
@@ -1041,7 +1046,10 @@ pub fn project_2_surfaces(
         if (cand - seed).len() > max_disp * 1.5 {
             break;
         }
-        let cand_err = sa.signed_distance(cand).abs().max(sb.signed_distance(cand).abs());
+        let cand_err = sa
+            .signed_distance(cand)
+            .abs()
+            .max(sb.signed_distance(cand).abs());
         if cand_err <= err + 1e-13 {
             p = cand;
             if dp_len < 1e-13 {
@@ -1050,7 +1058,10 @@ pub fn project_2_surfaces(
         } else {
             // Backtrack half-step once
             let half = p + dp * 0.5;
-            let half_err = sa.signed_distance(half).abs().max(sb.signed_distance(half).abs());
+            let half_err = sa
+                .signed_distance(half)
+                .abs()
+                .max(sb.signed_distance(half).abs());
             if half_err < err {
                 p = half;
             } else {
@@ -1082,7 +1093,11 @@ pub fn intersection_tangent(
     let tl = t.len();
     if tl > 1e-4 {
         let dir = t / tl;
-        if dir.dot(hint) >= 0.0 { dir } else { -dir }
+        if dir.dot(hint) >= 0.0 {
+            dir
+        } else {
+            -dir
+        }
     } else {
         hint
     }

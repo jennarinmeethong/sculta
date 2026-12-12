@@ -12,11 +12,19 @@ fn run_sculta(args: &[&str], stdin_data: &str) -> (i32, String) {
         .spawn()
         .expect("spawn sculta binary");
     // On a usage error sculta exits before it reads the script, and the write then meets a closed pipe.
-    if let Err(e) = child.stdin.as_mut().expect("test setup").write_all(stdin_data.as_bytes()) {
+    if let Err(e) = child
+        .stdin
+        .as_mut()
+        .expect("test setup")
+        .write_all(stdin_data.as_bytes())
+    {
         assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe, "{e}");
     }
     let out = child.wait_with_output().expect("test setup");
-    (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stderr).into_owned())
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
 }
 
 fn tmp_glb(tag: &str) -> PathBuf {
@@ -34,22 +42,50 @@ fn glb_json(path: &PathBuf) -> serde_json::Value {
 fn pivot_flag_sets_the_default_and_scripts_can_override_it() {
     let out = tmp_glb("base");
     let (code, err) = run_sculta(
-        &["eval", "--strict", "--scene", "--pivot", "base", "--smooth", "35", "--out", out.to_str().unwrap(), "-"],
+        &[
+            "eval",
+            "--strict",
+            "--scene",
+            "--pivot",
+            "base",
+            "--smooth",
+            "35",
+            "--out",
+            out.to_str().unwrap(),
+            "-",
+        ],
         "crate = box(2, 2, 1) | move(0, 0, 3)\n",
     );
     assert_eq!(code, 0, "{err}");
     let json = glb_json(&out);
-    assert_eq!(json["nodes"][0]["translation"], serde_json::json!([0.0, 2.5, 0.0]));
+    assert_eq!(
+        json["nodes"][0]["translation"],
+        serde_json::json!([0.0, 2.5, 0.0])
+    );
     assert_eq!(json["nodes"][0]["extras"]["sculta"]["pivot"], "base");
-    assert_eq!(json["asset"]["extras"]["sculta_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        json["asset"]["extras"]["sculta_version"],
+        env!("CARGO_PKG_VERSION")
+    );
 
     let out = tmp_glb("override");
     let (code, err) = run_sculta(
-        &["eval", "--scene", "--pivot", "base", "--out", out.to_str().unwrap(), "-"],
+        &[
+            "eval",
+            "--scene",
+            "--pivot",
+            "base",
+            "--out",
+            out.to_str().unwrap(),
+            "-",
+        ],
         "pivot(\"origin\")\ncrate = box(2, 2, 1) | move(0, 0, 3)\n",
     );
     assert_eq!(code, 0, "{err}");
-    assert!(glb_json(&out)["nodes"][0].get("translation").is_none(), "script pivot(\"origin\") wins over --pivot");
+    assert!(
+        glb_json(&out)["nodes"][0].get("translation").is_none(),
+        "script pivot(\"origin\") wins over --pivot"
+    );
 }
 
 #[test]

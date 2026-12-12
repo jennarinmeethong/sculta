@@ -724,7 +724,8 @@ pub static PRINTERS: &[PrinterProfile] = &[
         min_wall_mm: 0.80,
         min_clearance_mm: 0.50,
         max_bridge_mm: 165.0,
-        notes: "Powder-bed SLS PA12 printer; self-supporting powder bed (no overhang/island limits).",
+        notes:
+            "Powder-bed SLS PA12 printer; self-supporting powder bed (no overhang/island limits).",
     },
 ];
 

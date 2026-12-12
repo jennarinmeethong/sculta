@@ -161,8 +161,8 @@ fn parse_and_eval_band(nominal_mm: f64, spec: &str, expect_hole: bool) -> Result
                 (ei, ei + it_um)
             }
             "p" => {
-                let ei = (iso_it_width_um(nominal_mm, 7) + 1.0)
-                    .max((5.6 * d_geom.powf(0.41)).round());
+                let ei =
+                    (iso_it_width_um(nominal_mm, 7) + 1.0).max((5.6 * d_geom.powf(0.41)).round());
                 (ei, ei + it_um)
             }
             "s" => {

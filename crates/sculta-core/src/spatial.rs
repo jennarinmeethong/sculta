@@ -284,35 +284,41 @@ impl SpatialBvh {
 
     /// Branch-and-bound closest triangle search against `ta`, updating `best` in place.
     /// Returns `true` if exact contact (`d2 == 0.0`) is found.
-    fn closest_to_tri(&self, tris_b: &[FastTri], ta: &FastTri, best: &mut (f64, Vec3, Vec3)) -> bool {
+    fn closest_to_tri(
+        &self,
+        tris_b: &[FastTri],
+        ta: &FastTri,
+        best: &mut (f64, Vec3, Vec3),
+    ) -> bool {
         let mut best_d2 = best.0;
-        self.0.traverse_closest(&ta.aabb, &mut best_d2, false, |leaf, cur_best_d2| {
-            for &bi in leaf {
-                let tb = &tris_b[bi as usize];
-                let lb = aabb_dist_sq(&ta.aabb, &tb.aabb);
-                if lb >= *cur_best_d2 {
-                    continue;
-                }
-                if lb == 0.0 {
-                    if let Some(p) =
-                        piercing_point(&ta.v, &tb.v).or_else(|| piercing_point(&tb.v, &ta.v))
-                    {
-                        *best = (0.0, p, p);
-                        *cur_best_d2 = 0.0;
-                        return true;
+        self.0
+            .traverse_closest(&ta.aabb, &mut best_d2, false, |leaf, cur_best_d2| {
+                for &bi in leaf {
+                    let tb = &tris_b[bi as usize];
+                    let lb = aabb_dist_sq(&ta.aabb, &tb.aabb);
+                    if lb >= *cur_best_d2 {
+                        continue;
+                    }
+                    if lb == 0.0 {
+                        if let Some(p) =
+                            piercing_point(&ta.v, &tb.v).or_else(|| piercing_point(&tb.v, &ta.v))
+                        {
+                            *best = (0.0, p, p);
+                            *cur_best_d2 = 0.0;
+                            return true;
+                        }
+                    }
+                    let cand = tri_tri_closest(&ta.v, &tb.v);
+                    if cand.0 < *cur_best_d2 {
+                        *best = cand;
+                        *cur_best_d2 = cand.0;
+                        if *cur_best_d2 == 0.0 {
+                            return true;
+                        }
                     }
                 }
-                let cand = tri_tri_closest(&ta.v, &tb.v);
-                if cand.0 < *cur_best_d2 {
-                    *best = cand;
-                    *cur_best_d2 = cand.0;
-                    if *cur_best_d2 == 0.0 {
-                        return true;
-                    }
-                }
-            }
-            false
-        })
+                false
+            })
     }
 
     fn query_overlap(&self, q: &Aabb, out: &mut Vec<u32>) {
@@ -377,7 +383,9 @@ fn closest_surfaces_with_bvh(
                 continue;
             }
             if lower_bound == 0.0 {
-                if let Some(p) = piercing_point(&ta.v, &tb.v).or_else(|| piercing_point(&tb.v, &ta.v)) {
+                if let Some(p) =
+                    piercing_point(&ta.v, &tb.v).or_else(|| piercing_point(&tb.v, &ta.v))
+                {
                     return (0.0, p, p);
                 }
             }
@@ -405,7 +413,9 @@ fn has_contained_component(mesh: &PolyMesh, other: &[FastTri], bounds: &Aabb) ->
     }
     let mut checked = vec![false; parents.len()];
     for face in &mesh.faces {
-        let Some(&vertex) = face.verts.first() else { continue };
+        let Some(&vertex) = face.verts.first() else {
+            continue;
+        };
         let id = dsu_find(&mut parents, vertex as u32) as usize;
         if !std::mem::replace(&mut checked[id], true) {
             let p = mesh.verts[vertex];
@@ -466,7 +476,11 @@ pub fn clearance(a: &PolyMesh, b: &PolyMesh) -> ClearanceReport {
     };
 
     ClearanceReport {
-        min_distance: if intersecting || flush_contact { 0.0 } else { d2.sqrt() },
+        min_distance: if intersecting || flush_contact {
+            0.0
+        } else {
+            d2.sqrt()
+        },
         intersecting,
         flush_contact,
         closest_a: pa.to_array(),
@@ -506,7 +520,12 @@ pub struct PartContact {
 
 /// Returns an inward-side witness point along an edge of `edges` if that edge strictly pierces
 /// the interior of `face` (rejecting coplanar or boundary-edge grazes such as a flush pin in a bore).
-fn strict_piercing_witness(edges: &[Vec3; 3], face: &[Vec3; 3], eps: f64, nudge: f64) -> Option<Vec3> {
+fn strict_piercing_witness(
+    edges: &[Vec3; 3],
+    face: &[Vec3; 3],
+    eps: f64,
+    nudge: f64,
+) -> Option<Vec3> {
     let normal = (face[1] - face[0]).cross(face[2] - face[0]);
     let nlen = normal.len();
     if nlen < 1e-14 {
@@ -552,12 +571,13 @@ fn has_deep_penetration(
     let eps = (1e-4 * scale).max(1e-9);
     let nudge = (2e-4 * scale).max(1e-7);
     let min_clear_sq = (eps * 0.25) * (eps * 0.25);
-    let is_strictly_inside = |p: Vec3, dst: &[FastTri], dst_bvh: &SpatialBvh, dst_bb: &Aabb| -> bool {
-        if !dst_bb.overlaps(&Aabb { min: p, max: p }, 0.0) || !point_inside_tris(dst, p) {
-            return false;
-        }
-        !dst_bvh.point_within_dist_sq(dst, p, min_clear_sq)
-    };
+    let is_strictly_inside =
+        |p: Vec3, dst: &[FastTri], dst_bvh: &SpatialBvh, dst_bb: &Aabb| -> bool {
+            if !dst_bb.overlaps(&Aabb { min: p, max: p }, 0.0) || !point_inside_tris(dst, p) {
+                return false;
+            }
+            !dst_bvh.point_within_dist_sq(dst, p, min_clear_sq)
+        };
 
     // 1. BVH-accelerated overlap: only test triangle pairs whose AABBs actually touch.
     let mut cands: Vec<u32> = Vec::with_capacity(32);
@@ -584,24 +604,25 @@ fn has_deep_penetration(
         }
     }
     // 2. Check whether any inward-nudged face centroid of A is strictly inside B (catches full containment).
-    let check_centroids = |src: &[FastTri], dst: &[FastTri], dst_bvh: &SpatialBvh, dst_bb: &Aabb| -> bool {
-        for t in src {
-            if aabb_dist_sq(&t.aabb, dst_bb) > 0.0 {
-                continue;
+    let check_centroids =
+        |src: &[FastTri], dst: &[FastTri], dst_bvh: &SpatialBvh, dst_bb: &Aabb| -> bool {
+            for t in src {
+                if aabb_dist_sq(&t.aabb, dst_bb) > 0.0 {
+                    continue;
+                }
+                let c = (t.v[0] + t.v[1] + t.v[2]) * (1.0 / 3.0);
+                let n = (t.v[1] - t.v[0]).cross(t.v[2] - t.v[0]);
+                let nl = n.len();
+                if nl < 1e-14 {
+                    continue;
+                }
+                let p_in = c - n * (nudge / nl);
+                if is_strictly_inside(p_in, dst, dst_bvh, dst_bb) {
+                    return true;
+                }
             }
-            let c = (t.v[0] + t.v[1] + t.v[2]) * (1.0 / 3.0);
-            let n = (t.v[1] - t.v[0]).cross(t.v[2] - t.v[0]);
-            let nl = n.len();
-            if nl < 1e-14 {
-                continue;
-            }
-            let p_in = c - n * (nudge / nl);
-            if is_strictly_inside(p_in, dst, dst_bvh, dst_bb) {
-                return true;
-            }
-        }
-        false
-    };
+            false
+        };
     check_centroids(tris_a, tris_b, bvh_b, bbb) || check_centroids(tris_b, tris_a, bvh_a, bba)
 }
 
@@ -645,7 +666,8 @@ pub fn classify_contact(
     let intersecting = d2 < contact_eps * contact_eps
         || (d2.is_finite()
             && bba.overlaps(&bbb, 0.0)
-            && (has_contained_component(a, &tris_b, &bbb) || has_contained_component(b, &tris_a, &bba)));
+            && (has_contained_component(a, &tris_b, &bbb)
+                || has_contained_component(b, &tris_a, &bba)));
 
     if !intersecting {
         let min_dist = d2.sqrt();
@@ -835,7 +857,11 @@ pub fn align_mesh(mesh: &mut PolyMesh, axis: char, mode: &str, target: f64) -> R
         "min" | "bottom" | "left" | "front" | "lo" => mn,
         "max" | "top" | "right" | "back" | "hi" => mx,
         "center" | "mid" | "middle" => 0.5 * (mn + mx),
-        _ => return Err(format!("invalid align mode '{mode}' (use min, center, max)")),
+        _ => {
+            return Err(format!(
+                "invalid align mode '{mode}' (use min, center, max)"
+            ))
+        }
     };
     let delta = target - cur;
     match axis.to_ascii_lowercase() {

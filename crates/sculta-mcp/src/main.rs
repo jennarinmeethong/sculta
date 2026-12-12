@@ -198,7 +198,9 @@ fn collect_export_paths(args: &Value) -> Result<Vec<String>, String> {
                 .as_str()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .ok_or_else(|| "ERR: every entry in 'paths' must be a non-empty string".to_string())?;
+                .ok_or_else(|| {
+                    "ERR: every entry in 'paths' must be a non-empty string".to_string()
+                })?;
             if !out.iter().any(|existing| existing == s) {
                 out.push(s.to_string());
             }
@@ -322,7 +324,11 @@ fn export_single_path(
     }
 }
 
-fn multi_part_single_export_note(scene: &Scene, part: Option<&str>, is_scene: bool) -> Option<String> {
+fn multi_part_single_export_note(
+    scene: &Scene,
+    part: Option<&str>,
+    is_scene: bool,
+) -> Option<String> {
     if is_scene || part.is_some() {
         return None;
     }
@@ -391,7 +397,10 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
             scene.strict_manifold = args.get("strict").and_then(|v| v.as_bool()).unwrap_or(true);
             let obs = eval_script(scene, Dialect::Pipe, code).map_err(|e| format!("ERR: {e}"))?;
             let mut lines = vec![obs.text];
-            if let Some(crit) = scene.lint(sculta_core::LintOptions::default()).critique_text() {
+            if let Some(crit) = scene
+                .lint(sculta_core::LintOptions::default())
+                .critique_text()
+            {
                 lines.push(crit);
             }
             if out_paths.is_empty() {
@@ -496,7 +505,12 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
                         None => scene.rollback_latest(),
                     };
                     rolled
-                        .map(|tag| format!("OK rolled back to '{tag}'\n{}", scene.observe(0.0, None).text))
+                        .map(|tag| {
+                            format!(
+                                "OK rolled back to '{tag}'\n{}",
+                                scene.observe(0.0, None).text
+                            )
+                        })
                         .map_err(|e| format!("ERR: {e}"))?
                 }
                 "undo" => scene
@@ -514,8 +528,8 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
                 }
                 _ => {
                     return Err(format!(
-                        "ERR: unknown tx action '{action}' (valid: checkpoint, rollback, undo, reset)"
-                    ))
+                    "ERR: unknown tx action '{action}' (valid: checkpoint, rollback, undo, reset)"
+                ))
                 }
             };
             Ok(ToolOk::text(msg))
@@ -694,9 +708,15 @@ fn frame_from_bytes(raw: Vec<u8>, too_long: bool) -> io::Result<Frame> {
 }
 
 fn main() {
-    let log_path = parse_log_path_from(std::env::args().skip(1), std::env::var("SCULTA_MCP_LOG").ok());
+    let log_path = parse_log_path_from(
+        std::env::args().skip(1),
+        std::env::var("SCULTA_MCP_LOG").ok(),
+    );
     // A blank, bare or missing --root stops the server: dropping it would start with no limit.
-    let roots = match parse_roots_from(std::env::args().skip(1), std::env::var("SCULTA_MCP_ROOT").ok()) {
+    let roots = match parse_roots_from(
+        std::env::args().skip(1),
+        std::env::var("SCULTA_MCP_ROOT").ok(),
+    ) {
         Ok(roots) => roots,
         Err(e) => {
             eprintln!("ERR: {e}");
@@ -878,14 +898,26 @@ mod tests {
             "eval",
             &json!({ "code": format!("p = load({:?})", outside_obj.to_string_lossy()) }),
         );
-        assert!(blocked.is_error, "outside load() must fail: {}", blocked.text);
-        assert!(blocked.text.contains("outside the allowed --root"), "{}", blocked.text);
+        assert!(
+            blocked.is_error,
+            "outside load() must fail: {}",
+            blocked.text
+        );
+        assert!(
+            blocked.text.contains("outside the allowed --root"),
+            "{}",
+            blocked.text
+        );
         let allowed = handle_tool_call(
             &mut scene,
             "eval",
             &json!({ "code": format!("p = load({:?})", inside_obj.to_string_lossy()) }),
         );
-        assert!(!allowed.is_error, "inside load() must succeed: {}", allowed.text);
+        assert!(
+            !allowed.is_error,
+            "inside load() must succeed: {}",
+            allowed.text
+        );
         // tx reset keeps the limit: a fresh scene must not read outside --root.
         let reset = handle_tool_call(&mut scene, "tx", &json!({ "action": "reset" }));
         assert!(!reset.is_error, "{}", reset.text);
@@ -894,11 +926,21 @@ mod tests {
             "eval",
             &json!({ "code": format!("p = load({:?})", outside_obj.to_string_lossy()) }),
         );
-        assert!(after_reset.is_error, "outside load() after tx reset must fail: {}", after_reset.text);
-        assert!(after_reset.text.contains("outside the allowed --root"), "{}", after_reset.text);
+        assert!(
+            after_reset.is_error,
+            "outside load() after tx reset must fail: {}",
+            after_reset.text
+        );
+        assert!(
+            after_reset.text.contains("outside the allowed --root"),
+            "{}",
+            after_reset.text
+        );
 
         assert!(check_inside_roots(&[], abs_out.to_str().unwrap(), "output path").is_ok());
-        assert!(parse_roots_from(Vec::<String>::new(), None).unwrap().is_empty());
+        assert!(parse_roots_from(Vec::<String>::new(), None)
+            .unwrap()
+            .is_empty());
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -946,8 +988,12 @@ mod tests {
         assert!(topic_prop["description"].as_str().is_some());
 
         let export = tools.iter().find(|t| t["name"] == "export").unwrap();
-        assert!(export["inputSchema"]["properties"]["scene"]["description"].as_str().is_some());
-        assert!(export["inputSchema"]["properties"]["size"]["description"].as_str().is_some());
+        assert!(export["inputSchema"]["properties"]["scene"]["description"]
+            .as_str()
+            .is_some());
+        assert!(export["inputSchema"]["properties"]["size"]["description"]
+            .as_str()
+            .is_some());
 
         let mut scene = Scene::new();
         let r = handle_tool_call(&mut scene, "eval", &json!({ "code": "a = box(2,2,2)" }));
@@ -968,7 +1014,11 @@ mod tests {
         // Unknown tool lists valid tool names.
         let bad = handle_tool_call(&mut scene, "nope", &json!({}));
         assert!(bad.is_error);
-        assert!(bad.text.contains("eval, inspect, tx, export"), "{}", bad.text);
+        assert!(
+            bad.text.contains("eval, inspect, tx, export"),
+            "{}",
+            bad.text
+        );
 
         // PNG export (single & scene) includes inline image/png base64 block.
         let tmp_dir = std::env::temp_dir().join(format!("sculta-mcp-test-{}", std::process::id()));
@@ -998,12 +1048,13 @@ mod tests {
         let schema = tools_schema();
         let tools = schema.as_array().unwrap();
         let export = tools.iter().find(|t| t["name"] == "export").unwrap();
-        assert!(
-            export["inputSchema"]["properties"]["view"]["description"]
-                .as_str()
-                .is_some_and(|d| d.contains("quad") && d.contains("iso"))
+        assert!(export["inputSchema"]["properties"]["view"]["description"]
+            .as_str()
+            .is_some_and(|d| d.contains("quad") && d.contains("iso")));
+        assert_eq!(
+            export["inputSchema"]["properties"]["paths"]["type"],
+            json!("array")
         );
-        assert_eq!(export["inputSchema"]["properties"]["paths"]["type"], json!("array"));
 
         let tmp_dir = std::env::temp_dir().join(format!("sculta-mcp-batch-{}", std::process::id()));
         std::fs::create_dir_all(&tmp_dir).unwrap();
@@ -1015,7 +1066,11 @@ mod tests {
             &json!({ "code": "base = box(2, 2, 1, z0=0)\ntop = cyl(0.5, 1, z0=1)" }),
         );
         assert!(!r1.is_error, "{}", r1.text);
-        assert!(!r1.text.contains("sync:"), "fresh unrendered eval should stay silent: {}", r1.text);
+        assert!(
+            !r1.text.contains("sync:"),
+            "fresh unrendered eval should stay silent: {}",
+            r1.text
+        );
         assert_eq!(scene.revision(), 1);
 
         // On-demand single-part inspect drill-down omits unrelated parts and reports sync status
@@ -1023,7 +1078,13 @@ mod tests {
         assert!(!insp_part.is_error, "{}", insp_part.text);
         assert!(insp_part.text.contains("- top:"), "{}", insp_part.text);
         assert!(!insp_part.text.contains("- base:"), "{}", insp_part.text);
-        assert!(insp_part.text.contains("sync: rev=r1 render=none export=none"), "{}", insp_part.text);
+        assert!(
+            insp_part
+                .text
+                .contains("sync: rev=r1 render=none export=none"),
+            "{}",
+            insp_part.text
+        );
 
         let bad_part = handle_tool_call(&mut scene, "inspect", &json!({ "part": "missing" }));
         assert!(bad_part.is_error);
@@ -1052,14 +1113,22 @@ mod tests {
         assert!(text.contains("scene iso preview"), "{text}");
         assert!(text.contains("exported multi-node scene"), "{text}");
         assert!(text.contains("drew scene engineering blueprint"), "{text}");
-        assert_eq!(content.len(), 2, "expected 1 text + 1 inline PNG image block");
+        assert_eq!(
+            content.len(),
+            2,
+            "expected 1 text + 1 inline PNG image block"
+        );
         assert_eq!(content[1]["type"], "image");
         assert!(p_png.exists() && p_glb.exists() && p_svg.exists());
         assert!(!scene.is_stale_since_render());
         assert!(!scene.is_stale_since_export());
 
         // Read-only spatial query does NOT mark rendered/exported scene stale
-        let q = handle_tool_call(&mut scene, "eval", &json!({ "code": "clearance(base, top)" }));
+        let q = handle_tool_call(
+            &mut scene,
+            "eval",
+            &json!({ "code": "clearance(base, top)" }),
+        );
         assert!(!q.is_error, "{}", q.text);
         assert_eq!(scene.revision(), 1);
         assert!(!q.text.contains("stale"), "{}", q.text);
@@ -1086,7 +1155,8 @@ mod tests {
         assert!(scene.is_stale_since_render());
         assert!(scene.is_stale_since_export());
         assert!(
-            r2.text.contains("sync: rev=r2 render=r1(stale) export=r1(stale)"),
+            r2.text
+                .contains("sync: rev=r2 render=r1(stale) export=r1(stale)"),
             "{}",
             r2.text
         );
@@ -1110,7 +1180,10 @@ mod tests {
             Some(log_file.clone())
         );
         assert_eq!(
-            parse_log_path_from(Vec::<String>::new(), Some(log_file.to_str().unwrap().into())),
+            parse_log_path_from(
+                Vec::<String>::new(),
+                Some(log_file.to_str().unwrap().into())
+            ),
             Some(log_file.clone())
         );
         append_journal_record(
@@ -1186,15 +1259,38 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         );
         assert!(!inc.is_error, "{}", inc.text);
         assert!(inc.text.contains("- p2:"), "{}", inc.text);
-        assert!(!inc.text.contains("- p0:"), "unchanged p0 should be collapsed:\n{}", inc.text);
-        assert!(!inc.text.contains("- p4:"), "unchanged p4 should be collapsed:\n{}", inc.text);
-        assert!(inc.text.contains("unchanged(4): p0, p1, p3, p4 (all WT=ok)"), "{}", inc.text);
-        assert!(inc.text.contains("sync: rev=r2 render=r1(stale) export=r1(stale)"), "{}", inc.text);
+        assert!(
+            !inc.text.contains("- p0:"),
+            "unchanged p0 should be collapsed:\n{}",
+            inc.text
+        );
+        assert!(
+            !inc.text.contains("- p4:"),
+            "unchanged p4 should be collapsed:\n{}",
+            inc.text
+        );
+        assert!(
+            inc.text
+                .contains("unchanged(4): p0, p1, p3, p4 (all WT=ok)"),
+            "{}",
+            inc.text
+        );
+        assert!(
+            inc.text
+                .contains("sync: rev=r2 render=r1(stale) export=r1(stale)"),
+            "{}",
+            inc.text
+        );
 
         // Read-only query collapses all 5 unchanged parts
         let q = handle_tool_call(&mut scene, "eval", &json!({ "code": "clearance(p0, p1)" }));
         assert!(!q.is_error, "{}", q.text);
-        assert!(q.text.contains("unchanged(5): p0, p1, p2, p3, p4 (all WT=ok)"), "{}", q.text);
+        assert!(
+            q.text
+                .contains("unchanged(5): p0, p1, p2, p3, p4 (all WT=ok)"),
+            "{}",
+            q.text
+        );
         assert!(q.text.contains("query: clearance(p0, p1):"), "{}", q.text);
 
         // Bad 'out' argument fails BEFORE mutating scene
@@ -1281,7 +1377,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
                             "fail_eval",
                         )
                     } else {
-                        ("eval", json!({ "code": "p0 = box(-1, 1, 1)", "strict": true }), "fail_eval")
+                        (
+                            "eval",
+                            json!({ "code": "p0 = box(-1, 1, 1)", "strict": true }),
+                            "fail_eval",
+                        )
                     }
                 }
                 4 => {
@@ -1293,7 +1393,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
                             "readonly_eval",
                         )
                     } else if let Some(p) = parts_before.first() {
-                        ("eval", json!({ "code": format!("section({p}, 0.0)") }), "readonly_eval")
+                        (
+                            "eval",
+                            json!({ "code": format!("section({p}, 0.0)") }),
+                            "readonly_eval",
+                        )
                     } else {
                         ("inspect", json!({}), "inspect")
                     }
@@ -1317,13 +1421,21 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
                     if !checkpoints.contains(&tag) {
                         checkpoints.push(tag.clone());
                     }
-                    ("tx", json!({ "action": "checkpoint", "tag": tag }), "checkpoint")
+                    (
+                        "tx",
+                        json!({ "action": "checkpoint", "tag": tag }),
+                        "checkpoint",
+                    )
                 }
                 7 => {
                     // Rollback or undo
                     if !checkpoints.is_empty() && next_u64() % 2 == 0 {
                         let tag = checkpoints[(next_u64() as usize) % checkpoints.len()].clone();
-                        ("tx", json!({ "action": "rollback", "tag": tag }), "rollback")
+                        (
+                            "tx",
+                            json!({ "action": "rollback", "tag": tag }),
+                            "rollback",
+                        )
                     } else {
                         ("tx", json!({ "action": "undo" }), "undo")
                     }
@@ -1354,7 +1466,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
                         checkpoints.clear();
                         ("tx", json!({ "action": "reset" }), "reset")
                     } else {
-                        ("export", json!({ "path": tmp_dir.join(format!("only{step}.stl")).to_str().unwrap() }), "stl_export")
+                        (
+                            "export",
+                            json!({ "path": tmp_dir.join(format!("only{step}.stl")).to_str().unwrap() }),
+                            "stl_export",
+                        )
                     }
                 }
             };
@@ -1392,7 +1508,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
                     if parts_before.is_empty() {
                         assert!(res.is_error);
                     } else {
-                        assert!(!res.is_error, "step {step} batch_export failed: {}", res.text);
+                        assert!(
+                            !res.is_error,
+                            "step {step} batch_export failed: {}",
+                            res.text
+                        );
                         assert!(!scene.is_stale_since_render());
                         assert!(!scene.is_stale_since_export());
                     }
@@ -1420,7 +1540,10 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
             // Every surviving part in strict mode must remain watertight & manifold
             for name in scene.part_names() {
                 let inv = scene.get_invariants(&name).unwrap();
-                assert!(inv.watertight && inv.non_manifold_edges == 0, "step {step} part {name} invalid");
+                assert!(
+                    inv.watertight && inv.non_manifold_edges == 0,
+                    "step {step} part {name} invalid"
+                );
             }
         }
 
@@ -1443,7 +1566,10 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         let schema = tools_schema();
         let tools = schema.as_array().unwrap();
         let inspect = tools.iter().find(|t| t["name"] == "inspect").unwrap();
-        assert_eq!(inspect["inputSchema"]["properties"]["lint"]["type"], json!("boolean"));
+        assert_eq!(
+            inspect["inputSchema"]["properties"]["lint"]["type"],
+            json!("boolean")
+        );
 
         let mut scene = Scene::new();
         let r = handle_tool_call(
@@ -1475,8 +1601,13 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         let schema = tools_schema();
         let tools = schema.as_array().unwrap();
         let eval_tool = tools.iter().find(|t| t["name"] == "eval").unwrap();
-        assert_eq!(eval_tool["inputSchema"]["properties"]["part"]["type"], json!("string"));
-        assert!(eval_tool["inputSchema"]["properties"]["out"]["description"].as_str().is_some());
+        assert_eq!(
+            eval_tool["inputSchema"]["properties"]["part"]["type"],
+            json!("string")
+        );
+        assert!(eval_tool["inputSchema"]["properties"]["out"]["description"]
+            .as_str()
+            .is_some());
         assert_eq!(
             eval_tool["inputSchema"]["properties"]["view"]["enum"],
             json!(["quad", "front", "back", "right", "left", "top", "iso"])
@@ -1493,7 +1624,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
             &json!({ "code": "base = box(3, 3, 1, z0=0) | bevel(vertical, 0.2)\ntop = cyl(0.6, 1.5, segs=24) | on(base)" }),
         );
         assert!(!clean.is_error, "{}", clean.text);
-        assert!(!clean.text.contains("lint["), "clean eval must emit 0 lint tokens:\n{}", clean.text);
+        assert!(
+            !clean.text.contains("lint["),
+            "clean eval must emit 0 lint tokens:\n{}",
+            clean.text
+        );
 
         // Multi-part single export without scene=true or part emits NOTE + auto-creates nested parent dirs
         let nested_png = tmp_dir.join("nested/dir/preview.png");
@@ -1503,9 +1638,14 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
             &json!({ "path": nested_png.to_str().unwrap(), "size": 64, "view": "iso" }),
         );
         assert!(!single_exp.is_error, "{}", single_exp.text);
-        assert!(nested_png.exists(), "nested parent dirs should be auto-created");
         assert!(
-            single_exp.text.contains("NOTE: exported last part 'top' only (parts=2); pass scene=true for all parts"),
+            nested_png.exists(),
+            "nested parent dirs should be auto-created"
+        );
+        assert!(
+            single_exp.text.contains(
+                "NOTE: exported last part 'top' only (parts=2); pass scene=true for all parts"
+            ),
             "{}",
             single_exp.text
         );
@@ -1518,7 +1658,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
             &json!({ "path": explicit_png.to_str().unwrap(), "part": "base", "size": 64 }),
         );
         assert!(!explicit_exp.is_error, "{}", explicit_exp.text);
-        assert!(!explicit_exp.text.contains("NOTE: exported last part"), "{}", explicit_exp.text);
+        assert!(
+            !explicit_exp.text.contains("NOTE: exported last part"),
+            "{}",
+            explicit_exp.text
+        );
 
         // Defective eval auto-appends compact critique lines directly on eval
         let dirty = handle_tool_call(
@@ -1527,8 +1671,16 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
             &json!({ "code": "clash = box(2, 2, 2, at=(0.5, 0, 0.5))\nfloat = box(1, 1, 1, z0=2.5004)" }),
         );
         assert!(!dirty.is_error, "{}", dirty.text);
-        assert!(dirty.text.contains("lint[WARN|PART_INTERSECTION]"), "{}", dirty.text);
-        assert!(dirty.text.contains("lint[WARN|GRAZING_GAP]"), "{}", dirty.text);
+        assert!(
+            dirty.text.contains("lint[WARN|PART_INTERSECTION]"),
+            "{}",
+            dirty.text
+        );
+        assert!(
+            dirty.text.contains("lint[WARN|GRAZING_GAP]"),
+            "{}",
+            dirty.text
+        );
 
         // Partial eval(out=[...]) failure preserves obs.text and reports committed revision
         let ok_png = tmp_dir.join("partial/ok.png");
@@ -1545,9 +1697,16 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         );
         assert!(partial.is_error, "{}", partial.text);
         assert!(ok_png.exists());
-        assert!(partial.text.contains("- extra:"), "obs.text should be preserved:\n{}", partial.text);
         assert!(
-            partial.text.contains(&format!("failed after eval succeeded (scene at r{})", scene.revision())),
+            partial.text.contains("- extra:"),
+            "obs.text should be preserved:\n{}",
+            partial.text
+        );
+        assert!(
+            partial.text.contains(&format!(
+                "failed after eval succeeded (scene at r{})",
+                scene.revision()
+            )),
             "{}",
             partial.text
         );
@@ -1560,7 +1719,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         let mut scene = Scene::new();
         let empty = handle_tool_call(&mut scene, "tx", &json!({ "action": "rollback" }));
         assert!(empty.is_error, "rollback with no checkpoints must error");
-        assert!(empty.text.contains("no checkpoints saved"), "{}", empty.text);
+        assert!(
+            empty.text.contains("no checkpoints saved"),
+            "{}",
+            empty.text
+        );
 
         let r1 = handle_tool_call(&mut scene, "eval", &json!({ "code": "p = box(1,1,1)" }));
         assert!(!r1.is_error, "{}", r1.text);
@@ -1577,7 +1740,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
 
         let rb = handle_tool_call(&mut scene, "tx", &json!({ "action": "rollback" }));
         assert!(!rb.is_error, "{}", rb.text);
-        assert!(rb.text.contains("OK rolled back to 'before'"), "{}", rb.text);
+        assert!(
+            rb.text.contains("OK rolled back to 'before'"),
+            "{}",
+            rb.text
+        );
         assert!(rb.text.contains("parts=1"), "{}", rb.text);
         assert_eq!(scene.part_names(), vec!["p".to_string()]);
     }
@@ -1605,7 +1772,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         assert!(!r1.is_error, "{}", r1.text);
         let fused_bytes = std::fs::read(&fused).unwrap();
         assert_eq!(png_dimensions(&fused_bytes), Some((128, 128)));
-        assert!(r1.text.contains("OK rendered 128x128 scene top preview"), "{}", r1.text);
+        assert!(
+            r1.text.contains("OK rendered 128x128 scene top preview"),
+            "{}",
+            r1.text
+        );
 
         let batch = tmp_dir.join("batch.png");
         let r2 = handle_tool_call(
@@ -1616,7 +1787,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         assert!(!r2.is_error, "{}", r2.text);
         let batch_bytes = std::fs::read(&batch).unwrap();
         assert_eq!(png_dimensions(&batch_bytes), Some((128, 128)));
-        assert!(r2.text.contains("OK rendered 128x128 scene top preview"), "{}", r2.text);
+        assert!(
+            r2.text.contains("OK rendered 128x128 scene top preview"),
+            "{}",
+            r2.text
+        );
 
         let single_hi = tmp_dir.join("single_hi.png");
         let r3 = handle_tool_call(
@@ -1627,7 +1802,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         assert!(!r3.is_error, "{}", r3.text);
         let hi_bytes = std::fs::read(&single_hi).unwrap();
         assert_eq!(png_dimensions(&hi_bytes), Some((2048, 2048)));
-        assert!(r3.text.contains("OK rendered 2048x2048 iso preview"), "{}", r3.text);
+        assert!(
+            r3.text.contains("OK rendered 2048x2048 iso preview"),
+            "{}",
+            r3.text
+        );
 
         let control = tmp_dir.join("control.png");
         let r4 = handle_tool_call(
@@ -1638,7 +1817,11 @@ p4 = cyl(0.5, 1, at=(12, 0, 0))";
         assert!(!r4.is_error, "{}", r4.text);
         let ctrl_bytes = std::fs::read(&control).unwrap();
         assert_eq!(png_dimensions(&ctrl_bytes), Some((192, 192)));
-        assert!(r4.text.contains("OK rendered 192x192 scene top preview"), "{}", r4.text);
+        assert!(
+            r4.text.contains("OK rendered 192x192 scene top preview"),
+            "{}",
+            r4.text
+        );
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }

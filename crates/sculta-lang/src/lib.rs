@@ -267,7 +267,12 @@ mod tests {
         let err2 = eval_script(&mut s, Dialect::Pipe, "p = box(1, 1, 1, widht=2)").unwrap_err();
         assert!(err2.contains("did you mean 'width'"), "err2={err2}");
 
-        let err3 = eval_script(&mut s, Dialect::Pipe, "p = box(1, 1, 1) | bevel(vertical, 0.1, wdth=0.2)").unwrap_err();
+        let err3 = eval_script(
+            &mut s,
+            Dialect::Pipe,
+            "p = box(1, 1, 1) | bevel(vertical, 0.1, wdth=0.2)",
+        )
+        .unwrap_err();
         assert!(err3.contains("did you mean 'width'"), "err3={err3}");
 
         // Clamped segs emits WARN without failing valid geometry
@@ -279,7 +284,9 @@ mod tests {
         .unwrap();
         assert!(obs.ok);
         assert!(
-            obs.warnings.iter().any(|w| w.contains("loft: segs=200 clamped to 128")),
+            obs.warnings
+                .iter()
+                .any(|w| w.contains("loft: segs=200 clamped to 128")),
             "expected clamp warning, got {:?}",
             obs.warnings
         );
@@ -311,7 +318,10 @@ mod tests {
         let mut s = Scene::new();
         let obs = eval_script(&mut s, Dialect::Pipe, "p = box(1, 1, 1)").unwrap();
         assert_eq!(s.unit, sculta_core::Unit::Meter);
-        assert!(!obs.text.contains("unit="), "default metre scenes omit the unit= suffix");
+        assert!(
+            !obs.text.contains("unit="),
+            "default metre scenes omit the unit= suffix"
+        );
 
         let err = eval_script(&mut s, Dialect::Pipe, "units(\"parsec\")").unwrap_err();
         assert!(err.contains("unknown unit 'parsec'"), "err={err}");
@@ -319,7 +329,12 @@ mod tests {
         assert!(eval_script(&mut s, Dialect::Compact, "units").is_err());
 
         // A later failure in the same script undoes the unit change too.
-        assert!(eval_script(&mut s, Dialect::Pipe, "units(\"in\")\nq = box(1, 1, nope=2)").is_err());
+        assert!(eval_script(
+            &mut s,
+            Dialect::Pipe,
+            "units(\"in\")\nq = box(1, 1, nope=2)"
+        )
+        .is_err());
         assert_eq!(s.unit, sculta_core::Unit::Meter);
     }
 
@@ -327,10 +342,17 @@ mod tests {
     fn test_fallback_bevel_segs_warning() {
         let mut s = Scene::new();
         s.strict_manifold = true;
-        let obs = eval_script(&mut s, Dialect::Pipe, "a = box(2, 2, 2) | bevel(all, 0.3, segs=4)").unwrap();
+        let obs = eval_script(
+            &mut s,
+            Dialect::Pipe,
+            "a = box(2, 2, 2) | bevel(all, 0.3, segs=4)",
+        )
+        .unwrap();
         assert!(obs.ok);
         assert!(
-            obs.warnings.iter().any(|w| w.contains("fell back to 1-segment chamfer")),
+            obs.warnings
+                .iter()
+                .any(|w| w.contains("fell back to 1-segment chamfer")),
             "expected fallback warning, got {:?}",
             obs.warnings
         );
@@ -349,7 +371,10 @@ mod tests {
         assert!(obs.ok, "{}", obs.text);
         let p = s.get_part("p").unwrap();
         let bb = p.aabb();
-        assert!(bb.max.y > 0.35, "expected X-axis curve warp to displace in Y, got bbox={bb:?}");
+        assert!(
+            bb.max.y > 0.35,
+            "expected X-axis curve warp to displace in Y, got bbox={bb:?}"
+        );
     }
 
     #[test]
@@ -375,25 +400,45 @@ mod tests {
 
     #[test]
     fn test_topic_usage_hints_on_error_and_spec_discovery() {
-        for op in ["solidify", "deform", "bezier", "nurbs", "sweep", "unwrap", "decimate", "remesh", "bisect", "load"] {
-            assert!(SPEC_PIPE.contains(op), "SPEC_PIPE should advertise topic op '{op}'");
+        for op in [
+            "solidify", "deform", "bezier", "nurbs", "sweep", "unwrap", "decimate", "remesh",
+            "bisect", "load",
+        ] {
+            assert!(
+                SPEC_PIPE.contains(op),
+                "SPEC_PIPE should advertise topic op '{op}'"
+            );
         }
         let mut s = Scene::new();
         s.strict_manifold = true;
 
-        let e_solidify = eval_script(&mut s, Dialect::Pipe, "a = box(1,1,1) | solidify()").unwrap_err();
-        assert!(e_solidify.contains("(usage: solidify(t, offset=-1.0, open_top=false))"), "{e_solidify}");
+        let e_solidify =
+            eval_script(&mut s, Dialect::Pipe, "a = box(1,1,1) | solidify()").unwrap_err();
+        assert!(
+            e_solidify.contains("(usage: solidify(t, offset=-1.0, open_top=false))"),
+            "{e_solidify}"
+        );
 
         let e_deform = eval_script(&mut s, Dialect::Pipe, "a = box(1,1,1) | deform()").unwrap_err();
         assert!(e_deform.contains("(usage: deform("), "{e_deform}");
 
         let e_sweep = eval_script(&mut s, Dialect::Pipe, "a = sweep()").unwrap_err();
-        assert!(e_sweep.contains("(usage: sweep(profile2d, path3d"), "{e_sweep}");
+        assert!(
+            e_sweep.contains("(usage: sweep(profile2d, path3d"),
+            "{e_sweep}"
+        );
 
-        let e_bisect = eval_script(&mut s, Dialect::Pipe, "a = box(1,1,1) | bisect(normal=123)").unwrap_err();
-        assert!(e_bisect.contains("(usage: bisect(normal=(0,0,1), offset=0.0, clear_inner=false))"), "{e_bisect}");
+        let e_bisect =
+            eval_script(&mut s, Dialect::Pipe, "a = box(1,1,1) | bisect(normal=123)").unwrap_err();
+        assert!(
+            e_bisect.contains("(usage: bisect(normal=(0,0,1), offset=0.0, clear_inner=false))"),
+            "{e_bisect}"
+        );
 
         let e_load = eval_script(&mut s, Dialect::Pipe, "a = load()").unwrap_err();
-        assert!(e_load.contains("(usage: load(\"path.glb|obj|stl\", yup=))"), "{e_load}");
+        assert!(
+            e_load.contains("(usage: load(\"path.glb|obj|stl\", yup=))"),
+            "{e_load}"
+        );
     }
 }

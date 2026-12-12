@@ -51,8 +51,7 @@ impl Framebuffer {
             let g = (248.0 - 11.0 * t) as u8;
             let b = (252.0 - 8.0 * t) as u8;
             let pat = [
-                r, g, b, r, g, b, r, g, b, r, g, b,
-                r, g, b, r, g, b, r, g, b, r, g, b,
+                r, g, b, r, g, b, r, g, b, r, g, b, r, g, b, r, g, b, r, g, b, r, g, b,
             ];
             let mut chunks = row.chunks_exact_mut(24);
             for dst in &mut chunks {
@@ -762,17 +761,29 @@ mod look_at_camera_tests {
     use crate::primitives::make_box;
 
     fn camera() -> Camera {
-        Camera { eye: [0., -5., 0.], target: [0.; 3], up: [0., 0., 1.],
-            width: 200, height: 100, ortho_height: Some(4.), fov_y_degrees: None }
+        Camera {
+            eye: [0., -5., 0.],
+            target: [0.; 3],
+            up: [0., 0., 1.],
+            width: 200,
+            height: 100,
+            ortho_height: Some(4.),
+            fov_y_degrees: None,
+        }
     }
 
     #[test]
     fn rectangular_camera_uses_vertical_span_or_vertical_fov() {
         let mut mesh = make_box(0.5, 0.5, 0.5, 0);
-        for p in &mut mesh.verts { p.x += 1.0; }
+        for p in &mut mesh.verts {
+            p.x += 1.0;
+        }
         let mut c = camera();
         for (perspective, expected_x) in [(false, 125), (true, 110)] {
-            if perspective { c.ortho_height = None; c.fov_y_degrees = Some(90.); }
+            if perspective {
+                c.ortho_height = None;
+                c.fov_y_degrees = Some(90.);
+            }
             let png = render_camera_png_bytes(&mesh, &c).unwrap();
             assert_eq!(&png[16..24], &[0, 0, 0, 200, 0, 0, 0, 100]);
             RENDER_POOL.with(|pool| {
@@ -796,7 +807,10 @@ mod look_at_camera_tests {
         let frame = Frame::new(&c, &mesh).unwrap();
         let cut = frame.clip(&mesh).unwrap();
         assert!(!cut.faces.is_empty());
-        assert!(cut.verts.iter().all(|&p| frame.distance(p) >= frame.near - 1e-12));
+        assert!(cut
+            .verts
+            .iter()
+            .all(|&p| frame.distance(p) >= frame.near - 1e-12));
         c.eye = [0., 4., 0.];
         c.target = [0., 5., 0.];
         render_camera_png_bytes(&mesh, &c).unwrap();
@@ -915,8 +929,14 @@ pub fn render_camera_png_bytes(mesh: &PolyMesh, camera: &Camera) -> Result<Vec<u
     let frame = Frame::new(camera, mesh)?;
     let clipped = frame.clip(mesh);
     let vp = (0, 0, camera.width as i32, camera.height as i32);
-    render_framebuffer(clipped.as_ref().unwrap_or(mesh), camera.width, camera.height,
-        &[("", frame.axes, vp)], false, Some(&frame))
+    render_framebuffer(
+        clipped.as_ref().unwrap_or(mesh),
+        camera.width,
+        camera.height,
+        &[("", frame.axes, vp)],
+        false,
+        Some(&frame),
+    )
 }
 
 fn render_framebuffer(
@@ -969,7 +989,11 @@ fn render_framebuffer(
                 let em_s = mat.emissive_strength.max(0.0);
                 (
                     [mat.color[0], mat.color[1], mat.color[2]],
-                    [mat.emissive[0] * em_s, mat.emissive[1] * em_s, mat.emissive[2] * em_s],
+                    [
+                        mat.emissive[0] * em_s,
+                        mat.emissive[1] * em_s,
+                        mat.emissive[2] * em_s,
+                    ],
                     eff_a,
                     mat.double_sided,
                 )
@@ -985,7 +1009,11 @@ fn render_framebuffer(
                 }
             }
             if mesh.materials.get(f.mat_id as usize).is_some() {
-                base_rgb = [base_rgb[0] * avg[0], base_rgb[1] * avg[1], base_rgb[2] * avg[2]];
+                base_rgb = [
+                    base_rgb[0] * avg[0],
+                    base_rgb[1] * avg[1],
+                    base_rgb[2] * avg[2],
+                ];
                 alpha = (alpha * avg[3]).clamp(0.0, 1.0);
             } else {
                 base_rgb = [avg[0], avg[1], avg[2]];
@@ -1000,7 +1028,11 @@ fn render_framebuffer(
                 let u = f.verts[i];
                 let v = f.verts[(i + 1) % nv_f];
                 if u != v {
-                    let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
+                    let (lo, hi) = if u < v {
+                        (u as u64, v as u64)
+                    } else {
+                        (v as u64, u as u64)
+                    };
                     edge_runs.push(((lo << 32) | hi, fi as u32));
                 }
             }
@@ -1047,7 +1079,10 @@ fn render_framebuffer(
 
     // Collect crisp feature edges (respecting smooth_angle_deg so smooth curved surfaces stay clean)
     edge_runs.sort_unstable_by_key(|&(k, _)| k);
-    let edge_angle_deg = mesh.smooth_angle_deg.map(|a| a.clamp(22.0, 89.0)).unwrap_or(22.0);
+    let edge_angle_deg = mesh
+        .smooth_angle_deg
+        .map(|a| a.clamp(22.0, 89.0))
+        .unwrap_or(22.0);
     let cos_thresh = edge_angle_deg.to_radians().cos();
     let mut feature_edges: Vec<(usize, usize)> = Vec::new();
     let mut ei = 0usize;
@@ -1087,7 +1122,8 @@ fn render_framebuffer(
             } else {
                 let vpw = (vp.2 - vp.0) as f64;
                 let vph = (vp.3 - vp.1) as f64;
-                let (u_min, u_max, v_min, v_max, d_min, d_max) = project_view_bounds(&mesh.verts, cam);
+                let (u_min, u_max, v_min, v_max, d_min, d_max) =
+                    project_view_bounds(&mesh.verts, cam);
                 let u_mid = 0.5 * (u_min + u_max);
                 let v_mid = 0.5 * (v_min + v_max);
                 let u_span = (u_max - u_min).max(1e-4);
@@ -1208,7 +1244,11 @@ fn render_framebuffer(
                         ]
                     };
                     let (c0, c1, c2) = if t.is_smooth {
-                        (shade(t.corner_n[0]), shade(t.corner_n[1]), shade(t.corner_n[2]))
+                        (
+                            shade(t.corner_n[0]),
+                            shade(t.corner_n[1]),
+                            shade(t.corner_n[2]),
+                        )
                     } else {
                         let c = shade(t.face_n);
                         (c, c, c)
@@ -1249,9 +1289,21 @@ pub fn render_quad_png_bytes(mesh: &PolyMesh, size: usize) -> Result<Vec<u8>, St
     let size = size.clamp(128, 2048);
     let half = size / 2;
     let views: [ViewSpec<'_>; 4] = [
-        ("F", OrthoCam::from_dir(Vec3::new(0.0, 1.0, 0.0), Vec3::Z), (0, 0, half as i32, half as i32)),
-        ("R", OrthoCam::from_dir(Vec3::new(-1.0, 0.0, 0.0), Vec3::Z), (half as i32, 0, size as i32, half as i32)),
-        ("T", OrthoCam::from_dir(Vec3::new(0.0, 0.0, -1.0), Vec3::Y), (0, half as i32, half as i32, size as i32)),
+        (
+            "F",
+            OrthoCam::from_dir(Vec3::new(0.0, 1.0, 0.0), Vec3::Z),
+            (0, 0, half as i32, half as i32),
+        ),
+        (
+            "R",
+            OrthoCam::from_dir(Vec3::new(-1.0, 0.0, 0.0), Vec3::Z),
+            (half as i32, 0, size as i32, half as i32),
+        ),
+        (
+            "T",
+            OrthoCam::from_dir(Vec3::new(0.0, 0.0, -1.0), Vec3::Y),
+            (0, half as i32, half as i32, size as i32),
+        ),
         (
             "ISO",
             OrthoCam::from_dir(Vec3::new(-1.0, 1.0, -0.78), Vec3::Z),
@@ -1270,37 +1322,61 @@ pub fn render_view_png_bytes(mesh: &PolyMesh, size: usize, view: &str) -> Result
         "front" | "f" => render_views_to_png(
             mesh,
             size,
-            &[("FRONT", OrthoCam::from_dir(Vec3::new(0.0, 1.0, 0.0), Vec3::Z), vp)],
+            &[(
+                "FRONT",
+                OrthoCam::from_dir(Vec3::new(0.0, 1.0, 0.0), Vec3::Z),
+                vp,
+            )],
             false,
         ),
         "back" | "b" => render_views_to_png(
             mesh,
             size,
-            &[("BACK", OrthoCam::from_dir(Vec3::new(0.0, -1.0, 0.0), Vec3::Z), vp)],
+            &[(
+                "BACK",
+                OrthoCam::from_dir(Vec3::new(0.0, -1.0, 0.0), Vec3::Z),
+                vp,
+            )],
             false,
         ),
         "right" | "r" => render_views_to_png(
             mesh,
             size,
-            &[("RIGHT", OrthoCam::from_dir(Vec3::new(-1.0, 0.0, 0.0), Vec3::Z), vp)],
+            &[(
+                "RIGHT",
+                OrthoCam::from_dir(Vec3::new(-1.0, 0.0, 0.0), Vec3::Z),
+                vp,
+            )],
             false,
         ),
         "left" | "l" => render_views_to_png(
             mesh,
             size,
-            &[("LEFT", OrthoCam::from_dir(Vec3::new(1.0, 0.0, 0.0), Vec3::Z), vp)],
+            &[(
+                "LEFT",
+                OrthoCam::from_dir(Vec3::new(1.0, 0.0, 0.0), Vec3::Z),
+                vp,
+            )],
             false,
         ),
         "top" | "t" => render_views_to_png(
             mesh,
             size,
-            &[("TOP", OrthoCam::from_dir(Vec3::new(0.0, 0.0, -1.0), Vec3::Y), vp)],
+            &[(
+                "TOP",
+                OrthoCam::from_dir(Vec3::new(0.0, 0.0, -1.0), Vec3::Y),
+                vp,
+            )],
             false,
         ),
         "iso" | "hero" => render_views_to_png(
             mesh,
             size,
-            &[("ISO", OrthoCam::from_dir(Vec3::new(-1.0, 1.0, -0.78), Vec3::Z), vp)],
+            &[(
+                "ISO",
+                OrthoCam::from_dir(Vec3::new(-1.0, 1.0, -0.78), Vec3::Z),
+                vp,
+            )],
             false,
         ),
         other => Err(format!(
@@ -1310,7 +1386,12 @@ pub fn render_view_png_bytes(mesh: &PolyMesh, size: usize, view: &str) -> Result
 }
 
 /// Render a named view (`quad`, `front`, `back`, `right`, `left`, `top`, `iso`) to a PNG file.
-pub fn render_view_png(mesh: &PolyMesh, path: &Path, size: usize, view: &str) -> Result<(), String> {
+pub fn render_view_png(
+    mesh: &PolyMesh,
+    path: &Path,
+    size: usize,
+    view: &str,
+) -> Result<(), String> {
     let bytes = render_view_png_bytes(mesh, size, view)?;
     let f = File::create(path).map_err(|e| format!("create {}: {e}", path.display()))?;
     let mut w = BufWriter::new(f);
@@ -1481,8 +1562,8 @@ const FIXED_DIST5_LUT: [u16; 32] = {
 
 const FIXED_LEN_LUT: [(u16, u8, u8); 259] = {
     const LEN_BASE: [u16; 29] = [
-        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99,
-        115, 131, 163, 195, 227, 258,
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
     ];
     const LEN_EXTRA: [u8; 29] = [
         0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
@@ -1494,7 +1575,11 @@ const FIXED_LEN_LUT: [(u16, u8, u8); 259] = {
         while li + 1 < 29 && (LEN_BASE[li + 1] as usize) <= len {
             li += 1;
         }
-        t[len] = (257 + li as u16, LEN_EXTRA[li], (len - LEN_BASE[li] as usize) as u8);
+        t[len] = (
+            257 + li as u16,
+            LEN_EXTRA[li],
+            (len - LEN_BASE[li] as usize) as u8,
+        );
         len += 1;
     }
     t
@@ -1586,7 +1671,8 @@ impl BitWriter {
         self.bitbuf |= (val as u64) << self.bitcnt;
         self.bitcnt += n;
         if self.bitcnt >= 32 {
-            self.out.extend_from_slice(&(self.bitbuf as u32).to_le_bytes());
+            self.out
+                .extend_from_slice(&(self.bitbuf as u32).to_le_bytes());
             self.bitbuf >>= 32;
             self.bitcnt -= 32;
         }
@@ -1693,7 +1779,13 @@ fn encode_png_rgb(w: u32, h: u32, rgb: &[u8]) -> Vec<u8> {
         let mut i = 0usize;
         while i < stride {
             let b0 = cur_row[i];
-            if b0 == 0 && i >= 1 && cur_row[i - 1] == 0 && i + 3 <= stride && cur_row[i + 1] == 0 && cur_row[i + 2] == 0 {
+            if b0 == 0
+                && i >= 1
+                && cur_row[i - 1] == 0
+                && i + 3 <= stride
+                && cur_row[i + 1] == 0
+                && cur_row[i + 2] == 0
+            {
                 let mut end = i + 3;
                 while end + 8 <= stride
                     && u64::from_ne_bytes(
@@ -1822,7 +1914,9 @@ pub fn render_blueprint_svg_string_with_unit(
     let sz = bb.size();
 
     // Collect crisp feature edges in deterministic lexicographic order (dihedral > 22 deg or boundary)
-    let face_normals: Vec<Vec3> = (0..mesh.faces.len()).map(|fi| mesh.face_normal(fi)).collect();
+    let face_normals: Vec<Vec3> = (0..mesh.faces.len())
+        .map(|fi| mesh.face_normal(fi))
+        .collect();
     let mut edge_runs: Vec<(u64, u32)> = Vec::with_capacity(mesh.faces.len() * 4);
     for (fi, f) in mesh.faces.iter().enumerate() {
         let n = f.verts.len();
@@ -1830,7 +1924,11 @@ pub fn render_blueprint_svg_string_with_unit(
             let u = f.verts[i];
             let v = f.verts[(i + 1) % n];
             if u != v {
-                let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
+                let (lo, hi) = if u < v {
+                    (u as u64, v as u64)
+                } else {
+                    (v as u64, u as u64)
+                };
                 edge_runs.push(((lo << 32) | hi, fi as u32));
             }
         }
@@ -1850,7 +1948,11 @@ pub fn render_blueprint_svg_string_with_unit(
         }
         let u = (key >> 32) as usize;
         let v = (key & 0xFFFF_FFFF) as usize;
-        if ej - ei != 2 || face_normals[edge_runs[ei].1 as usize].dot(face_normals[edge_runs[ei + 1].1 as usize]) < cos_thresh {
+        if ej - ei != 2
+            || face_normals[edge_runs[ei].1 as usize]
+                .dot(face_normals[edge_runs[ei + 1].1 as usize])
+                < cos_thresh
+        {
             feature_edges.push((mesh.verts[u], mesh.verts[v]));
         } else {
             smooth_edges.push((
@@ -1878,10 +1980,30 @@ pub fn render_blueprint_svg_string_with_unit(
 
     type BlueprintView<'a> = (&'a str, OrthoCam, (f64, f64, f64, f64), Option<(f64, f64)>);
     let views: [BlueprintView<'_>; 4] = [
-        ("FRONT (X-Z)", OrthoCam::from_dir(Vec3::new(0.0, 1.0, 0.0), Vec3::Z), (20.0, 20.0, 580.0, 430.0), Some((sz.x, sz.z))),
-        ("RIGHT (Y-Z)", OrthoCam::from_dir(Vec3::new(-1.0, 0.0, 0.0), Vec3::Z), (600.0, 20.0, 580.0, 430.0), Some((sz.y, sz.z))),
-        ("TOP (X-Y)", OrthoCam::from_dir(Vec3::new(0.0, 0.0, -1.0), Vec3::Y), (20.0, 450.0, 580.0, 430.0), Some((sz.x, sz.y))),
-        ("ISOMETRIC 3/4", OrthoCam::from_dir(Vec3::new(-1.0, 1.0, -0.78), Vec3::Z), (600.0, 450.0, 580.0, 340.0), None),
+        (
+            "FRONT (X-Z)",
+            OrthoCam::from_dir(Vec3::new(0.0, 1.0, 0.0), Vec3::Z),
+            (20.0, 20.0, 580.0, 430.0),
+            Some((sz.x, sz.z)),
+        ),
+        (
+            "RIGHT (Y-Z)",
+            OrthoCam::from_dir(Vec3::new(-1.0, 0.0, 0.0), Vec3::Z),
+            (600.0, 20.0, 580.0, 430.0),
+            Some((sz.y, sz.z)),
+        ),
+        (
+            "TOP (X-Y)",
+            OrthoCam::from_dir(Vec3::new(0.0, 0.0, -1.0), Vec3::Y),
+            (20.0, 450.0, 580.0, 430.0),
+            Some((sz.x, sz.y)),
+        ),
+        (
+            "ISOMETRIC 3/4",
+            OrthoCam::from_dir(Vec3::new(-1.0, 1.0, -0.78), Vec3::Z),
+            (600.0, 450.0, 580.0, 340.0),
+            None,
+        ),
     ];
 
     for (label, cam, (vx, vy, vw, vh), dims) in &views {
@@ -1890,8 +2012,16 @@ pub fn render_blueprint_svg_string_with_unit(
         let v_mid = 0.5 * (v_min + v_max);
         let u_span = (u_max - u_min).max(1e-4);
         let v_span = (v_max - v_min).max(1e-4);
-        let avail_w = if dims.is_some() { vw - 120.0 } else { vw - 50.0 };
-        let avail_h = if dims.is_some() { vh - 105.0 } else { vh - 60.0 };
+        let avail_w = if dims.is_some() {
+            vw - 120.0
+        } else {
+            vw - 50.0
+        };
+        let avail_h = if dims.is_some() {
+            vh - 105.0
+        } else {
+            vh - 60.0
+        };
         let scale = (avail_w.max(40.0) / u_span).min(avail_h.max(40.0) / v_span);
         let cx = vx + if dims.is_some() { 0.46 * vw } else { 0.5 * vw };
         let cy = vy + if dims.is_some() { 0.48 * vh } else { 0.52 * vh };
@@ -1911,10 +2041,14 @@ pub fn render_blueprint_svg_string_with_unit(
 
         let silhouette = smooth_edges.iter().filter_map(|&(a, b, n1, n2)| {
             let (s1, s2) = (n1.dot(cam.fwd), n2.dot(cam.fwd));
-            ((s1 > 1e-9 && s2 <= 1e-9) || (s2 > 1e-9 && s1 <= 1e-9) || (s1 < -1e-9 && s2 >= -1e-9) || (s2 < -1e-9 && s1 >= -1e-9))
+            ((s1 > 1e-9 && s2 <= 1e-9)
+                || (s2 > 1e-9 && s1 <= 1e-9)
+                || (s1 < -1e-9 && s2 >= -1e-9)
+                || (s2 < -1e-9 && s1 >= -1e-9))
                 .then_some((a, b))
         });
-        let view_edges: Vec<(Vec3, Vec3)> = feature_edges.iter().copied().chain(silhouette).collect();
+        let view_edges: Vec<(Vec3, Vec3)> =
+            feature_edges.iter().copied().chain(silhouette).collect();
 
         svg.push_str(r##"<g stroke="#0f172a" stroke-width="1.35" stroke-linecap="round">"##);
         for &(a, b) in &view_edges {
@@ -1958,7 +2092,11 @@ pub fn render_blueprint_svg_string_with_unit(
     }
 
     // ISO Engineering Title Block
-    let wt_str = if inv.watertight && inv.non_manifold_edges == 0 { "WATERTIGHT (NM=0)" } else { "NON-MANIFOLD" };
+    let wt_str = if inv.watertight && inv.non_manifold_edges == 0 {
+        "WATERTIGHT (NM=0)"
+    } else {
+        "NON-MANIFOLD"
+    };
     let esc_title = title.replace('&', "&amp;").replace('<', "&lt;");
     let version = env!("CARGO_PKG_VERSION");
     svg.push_str(&format!(

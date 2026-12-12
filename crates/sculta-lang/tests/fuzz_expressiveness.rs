@@ -68,11 +68,18 @@ fn fuzz_200_random_gears_watertight_and_non_self_intersecting() {
         let m = s.get_part("g").unwrap();
         let inv = MeshInvariants::compute(m);
         assert!(
-            inv.watertight && inv.consistent_winding && inv.non_manifold_edges == 0 && inv.boundary_edges == 0 && inv.nan_verts == 0,
+            inv.watertight
+                && inv.consistent_winding
+                && inv.non_manifold_edges == 0
+                && inv.boundary_edges == 0
+                && inv.nan_verts == 0,
             "case {case} ({script}) bad invariants: {inv:?}"
         );
         let expected_genus = if has_bore { 1 } else { 0 };
-        assert_eq!(inv.genus, expected_genus, "case {case} ({script}) genus mismatch");
+        assert_eq!(
+            inv.genus, expected_genus,
+            "case {case} ({script}) genus mismatch"
+        );
         assert!(inv.signed_volume > 0.0, "case {case} non-positive volume");
         assert_ne!(
             check_self_intersections(m, SELF_INTERSECTION_BUDGET),
@@ -91,7 +98,11 @@ fn fuzz_50_random_meshing_gear_pairs_positive_clearance() {
         let module = rng.range_f64(0.25, 8.0);
         let height = rng.range_f64(0.5, 20.0);
         let pa = rng.range_f64(14.5, 35.0);
-        let rot2 = if z2 % 2 == 0 { 180.0 / (z2 as f64) } else { 0.0 };
+        let rot2 = if z2 % 2 == 0 {
+            180.0 / (z2 as f64)
+        } else {
+            0.0
+        };
         let cdist = module * ((z1 + z2) as f64) * 0.5;
 
         let script = format!(
@@ -130,9 +141,46 @@ fn fuzz_500_adversarial_parser_macros_comprehensions_and_scalar_tx() {
     s.strict_manifold = true;
 
     let tokens = [
-        "def", "for", "in", "range", "(", ")", "[", "]", ",", "=", "|", "+", "-", "*", "/",
-        "box", "cyl", "gear", "extrude2d", "add", "cut", "move", "rot", "tan", "atan", "atan2",
-        "sin", "cos", "pi", "del", "_tmp", "a", "b", "i", "x", "0", "1", "-2", "3.5", "\"a\"",
+        "def",
+        "for",
+        "in",
+        "range",
+        "(",
+        ")",
+        "[",
+        "]",
+        ",",
+        "=",
+        "|",
+        "+",
+        "-",
+        "*",
+        "/",
+        "box",
+        "cyl",
+        "gear",
+        "extrude2d",
+        "add",
+        "cut",
+        "move",
+        "rot",
+        "tan",
+        "atan",
+        "atan2",
+        "sin",
+        "cos",
+        "pi",
+        "del",
+        "_tmp",
+        "a",
+        "b",
+        "i",
+        "x",
+        "0",
+        "1",
+        "-2",
+        "3.5",
+        "\"a\"",
     ];
 
     // 1. 250 completely random token-soup programs: must NEVER panic!
@@ -142,12 +190,19 @@ fn fuzz_500_adversarial_parser_macros_comprehensions_and_scalar_tx() {
         for _ in 0..len {
             let tok = tokens[rng.range_usize(0, tokens.len() - 1)];
             code.push_str(tok);
-            code.push(if rng.range_usize(0, 5) == 0 { '\n' } else { ' ' });
+            code.push(if rng.range_usize(0, 5) == 0 {
+                '\n'
+            } else {
+                ' '
+            });
         }
         let _ = eval_script(&mut s, Dialect::Pipe, &code);
         // Every accepted part in scene must remain strictly watertight & NaN-free
         for name in s.part_names() {
-            assert!(!name.starts_with('_'), "ep {ep}: leaked underscore part '{name}'");
+            assert!(
+                !name.starts_with('_'),
+                "ep {ep}: leaked underscore part '{name}'"
+            );
             let inv = MeshInvariants::compute(s.get_part(&name).unwrap());
             assert!(
                 inv.watertight && inv.non_manifold_edges == 0 && inv.nan_verts == 0,
@@ -160,7 +215,12 @@ fn fuzz_500_adversarial_parser_macros_comprehensions_and_scalar_tx() {
     //    comprehensions, `_tmp` locals, `del()`, checkpoints, rollbacks, and undo!
     let mut st = Scene::new();
     st.strict_manifold = true;
-    eval_script(&mut st, Dialect::Pipe, "base_s = 2.0\nanchor = box(2, 2, 1, z0=0)").unwrap();
+    eval_script(
+        &mut st,
+        Dialect::Pipe,
+        "base_s = 2.0\nanchor = box(2, 2, 1, z0=0)",
+    )
+    .unwrap();
     st.checkpoint("init");
 
     let mut structured_ok = 0usize;
@@ -207,7 +267,11 @@ fn fuzz_500_adversarial_parser_macros_comprehensions_and_scalar_tx() {
                 // Meshing pair using persistent scalar
                 let z1 = rng.range_usize(8, 20);
                 let z2 = rng.range_usize(8, 24);
-                let rot2 = if z2 % 2 == 0 { 180.0 / (z2 as f64) } else { 0.0 };
+                let rot2 = if z2 % 2 == 0 {
+                    180.0 / (z2 as f64)
+                } else {
+                    0.0
+                };
                 format!(
                     "g_a = gear({z1}, m=0.5, h=1.0, z0=0)\n\
                      g_b = gear({z2}, m=0.5, h=1.0, rot=(0,0,{rot2:.6}), at=(0.5*({z1}+{z2})/2, 0, 0), z0=0)"
@@ -233,13 +297,19 @@ fn fuzz_500_adversarial_parser_macros_comprehensions_and_scalar_tx() {
         let res = eval_script(&mut st, Dialect::Pipe, &script);
         if kind != 0 {
             // Non-curved-boolean structured scripts (macros, trig, gears) must succeed 100%
-            assert!(res.is_ok(), "structured ep {ep} (kind={kind}) failed ({script}): {res:?}");
+            assert!(
+                res.is_ok(),
+                "structured ep {ep} (kind={kind}) failed ({script}): {res:?}"
+            );
         }
         if res.is_ok() {
             structured_ok += 1;
         }
         for name in st.part_names() {
-            assert!(!name.starts_with('_'), "ep {ep}: leaked underscore part '{name}'");
+            assert!(
+                !name.starts_with('_'),
+                "ep {ep}: leaked underscore part '{name}'"
+            );
             let inv = MeshInvariants::compute(st.get_part(&name).unwrap());
             assert!(
                 inv.watertight && inv.non_manifold_edges == 0 && inv.nan_verts == 0,

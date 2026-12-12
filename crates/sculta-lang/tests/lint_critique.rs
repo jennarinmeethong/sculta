@@ -123,7 +123,10 @@ fn layer_a_lint_detects_all_failure_modes() {
     let r_clash = s_clash.lint(LintOptions::default());
     assert!(!r_clash.clean);
     assert!(
-        r_clash.findings.iter().any(|f| f.code == "PART_INTERSECTION"),
+        r_clash
+            .findings
+            .iter()
+            .any(|f| f.code == "PART_INTERSECTION"),
         "{:?}",
         r_clash.findings
     );
@@ -137,7 +140,10 @@ fn layer_a_lint_detects_all_failure_modes() {
     );
     let r_pin_clash = s_pin_clash.lint(LintOptions::default());
     assert!(
-        r_pin_clash.findings.iter().any(|f| f.code == "PART_INTERSECTION"),
+        r_pin_clash
+            .findings
+            .iter()
+            .any(|f| f.code == "PART_INTERSECTION"),
         "{:?}",
         r_pin_clash.findings
     );
@@ -161,28 +167,44 @@ fn layer_a_lint_detects_all_failure_modes() {
 
 #[test]
 fn contacts_cover_transformed_instances_and_large_assemblies() {
-    let mut code = String::from("body=box(3,3,3,at=(5,0,0))\n_pin=box(1,1,1)\ninst(_pin, at=(5,0,0), name=\"pin\")\n");
+    let mut code = String::from(
+        "body=box(3,3,3,at=(5,0,0))\n_pin=box(1,1,1)\ninst(_pin, at=(5,0,0), name=\"pin\")\n",
+    );
     for i in 0..64 {
         code.push_str(&format!("other{i}=box(1,1,1,at=({},0,0))\n", 20 + i * 2));
     }
     let report = eval_clean_scene(&code).lint(LintOptions::default());
     assert_eq!(report.contacts.len(), 1);
     assert_eq!(
-        (&*report.contacts[0].a, &*report.contacts[0].b, report.contacts[0].kind),
+        (
+            &*report.contacts[0].a,
+            &*report.contacts[0].b,
+            report.contacts[0].kind
+        ),
         ("body", "pin", ContactKind::Intersecting)
     );
-    assert!(!report.findings.iter().any(|f| f.code == "CONTACT_CHECK_INCOMPLETE"));
+    assert!(!report
+        .findings
+        .iter()
+        .any(|f| f.code == "CONTACT_CHECK_INCOMPLETE"));
 
     // 65 disjoint instances along Y pass cleanly via AABB overlap filtering before budget decrement!
     let disjoint_y = eval_clean_scene("_p=box(1,1,1)\ninst(_p,at=[(0,3*i,0) for i in range(65)])");
     let rep_y = disjoint_y.lint(LintOptions::default());
-    assert!(rep_y.clean && rep_y.findings.is_empty(), "{:?}", rep_y.findings);
+    assert!(
+        rep_y.clean && rep_y.findings.is_empty(),
+        "{:?}",
+        rep_y.findings
+    );
 
     // Pathological overlapping cluster (>4096 overlapping AABB pairs) cleanly triggers CONTACT_CHECK_INCOMPLETE
     let dense = eval_clean_scene("_p=box(1,1,1)\ninst(_p,at=[(0,0.01*i,0) for i in range(95)])");
     let report = dense.lint(LintOptions::default());
     assert!(!report.clean);
-    assert!(report.findings.iter().any(|f| f.code == "CONTACT_CHECK_INCOMPLETE"));
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.code == "CONTACT_CHECK_INCOMPLETE"));
 }
 
 #[test]
@@ -243,7 +265,10 @@ fn dag_provenance_profiles_and_text3d_zero_false_positives() {
         include_consumed_helpers: true,
         ..LintOptions::default()
     });
-    assert!(rep_all.findings.iter().any(|f| f.code == "PART_INTERSECTION"));
+    assert!(rep_all
+        .findings
+        .iter()
+        .any(|f| f.code == "PART_INTERSECTION"));
 
     // Unary in-place refinement chain (raw -> bevel -> cut) suppresses superseded ancestors
     let s_chain = eval_clean_scene(
@@ -289,9 +314,11 @@ fn dag_provenance_profiles_and_text3d_zero_false_positives() {
     assert!(s_pcb.lint(LintOptions::default()).clean);
     let s_card = eval_clean_scene("units(\"mm\")\ncard = box(120, 80, 1.0)");
     assert!(s_card.lint(LintOptions::default()).clean);
-    assert!(!s_card
-        .lint(LintOptions::for_profile(sculta_core::LintProfile::Print))
-        .clean);
+    assert!(
+        !s_card
+            .lint(LintOptions::for_profile(sculta_core::LintProfile::Print))
+            .clean
+    );
 
     // 3:1 meshing spur gear pair clean under General
     let s_gears = eval_clean_scene(

@@ -1,6 +1,6 @@
 use sculta_core::export::{
-    export_mesh_bytes, export_mesh_bytes_with_unit, write_3mf_bytes, write_3mf_bytes_with_unit, write_step_bytes,
-    write_step_bytes_with_unit,
+    export_mesh_bytes, export_mesh_bytes_with_unit, write_3mf_bytes, write_3mf_bytes_with_unit,
+    write_step_bytes, write_step_bytes_with_unit,
 };
 use sculta_core::math::Vec3;
 use sculta_core::{PolyMesh, Scene, Unit};
@@ -39,7 +39,10 @@ fn threemf_declares_unit_and_keeps_model_coordinates() {
     ];
     for (unit, name) in cases {
         let xml = model_xml(&write_3mf_bytes_with_unit(&slab(), unit).unwrap());
-        assert!(xml.contains(&format!("<model unit=\"{name}\"")), "unit {unit:?} -> {name} missing");
+        assert!(
+            xml.contains(&format!("<model unit=\"{name}\"")),
+            "unit {unit:?} -> {name} missing"
+        );
         // No hidden rescaling: a 100-wide box centred on 0 reaches x=50 whatever unit is declared.
         assert!((max_3mf_coord(&xml, 'x') - 50.0).abs() < 1e-9);
         assert!((max_3mf_coord(&xml, 'z') - 10.0).abs() < 1e-9);
@@ -57,7 +60,10 @@ fn step_declares_si_prefix_for_metric_units() {
     for (unit, needle) in cases {
         let step = String::from_utf8(write_step_bytes_with_unit(&slab(), unit).unwrap()).unwrap();
         let line = step.lines().find(|l| l.starts_with("#9=")).unwrap();
-        assert!(line.contains("LENGTH_UNIT()") && line.contains(needle), "unit {unit:?}: {line}");
+        assert!(
+            line.contains("LENGTH_UNIT()") && line.contains(needle),
+            "unit {unit:?}: {line}"
+        );
         // Coordinates are model units, unscaled.
         assert!(step.contains("CARTESIAN_POINT('',(50.00000000,25.00000000,10.00000000))"));
     }
@@ -67,8 +73,12 @@ fn step_declares_si_prefix_for_metric_units() {
 fn step_declares_conversion_based_unit_for_imperial() {
     for (unit, name, mm) in [(Unit::Inch, "INCH", "25.4"), (Unit::Foot, "FOOT", "304.8")] {
         let step = String::from_utf8(write_step_bytes_with_unit(&slab(), unit).unwrap()).unwrap();
-        assert!(step.contains(&format!("#9=(CONVERSION_BASED_UNIT('{name}',#14)LENGTH_UNIT()NAMED_UNIT(#15));")));
-        assert!(step.contains(&format!("#14=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE({mm}),#16);")));
+        assert!(step.contains(&format!(
+            "#9=(CONVERSION_BASED_UNIT('{name}',#14)LENGTH_UNIT()NAMED_UNIT(#15));"
+        )));
+        assert!(step.contains(&format!(
+            "#14=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE({mm}),#16);"
+        )));
         assert!(step.contains("#16=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));"));
     }
 }
@@ -76,8 +86,12 @@ fn step_declares_conversion_based_unit_for_imperial() {
 #[test]
 fn step_distance_accuracy_is_physically_constant() {
     // 1e-6 m == 1e-3 mm
-    let mm = String::from_utf8(write_step_bytes_with_unit(&slab(), Unit::Millimeter).unwrap()).unwrap();
-    assert!(mm.contains("LENGTH_MEASURE(1.000000E-3),#9,'distance_accuracy_value'"), "{mm}");
+    let mm =
+        String::from_utf8(write_step_bytes_with_unit(&slab(), Unit::Millimeter).unwrap()).unwrap();
+    assert!(
+        mm.contains("LENGTH_MEASURE(1.000000E-3),#9,'distance_accuracy_value'"),
+        "{mm}"
+    );
     let m = String::from_utf8(write_step_bytes_with_unit(&slab(), Unit::Meter).unwrap()).unwrap();
     assert!(m.contains("LENGTH_MEASURE(1.000000E-6),#9,'distance_accuracy_value'"));
 }
@@ -97,10 +111,21 @@ fn default_exports_stay_metres() {
             "default `.{ext}` export must equal explicit metre export"
         );
     }
-    let svg_mm = sculta_core::render::render_blueprint_svg_string_with_unit(&m, "slab", Unit::Millimeter).unwrap();
-    assert!(svg_mm.contains("100.000 mm"), "expected mm dimensions in blueprint SVG");
-    assert!(svg_mm.contains("mm^3"), "expected mm^3 volume in blueprint SVG");
-    assert!(!svg_mm.contains("100.000 m<"), "blueprint SVG must not label mm dimensions as metres");
+    let svg_mm =
+        sculta_core::render::render_blueprint_svg_string_with_unit(&m, "slab", Unit::Millimeter)
+            .unwrap();
+    assert!(
+        svg_mm.contains("100.000 mm"),
+        "expected mm dimensions in blueprint SVG"
+    );
+    assert!(
+        svg_mm.contains("mm^3"),
+        "expected mm^3 volume in blueprint SVG"
+    );
+    assert!(
+        !svg_mm.contains("100.000 m<"),
+        "blueprint SVG must not label mm dimensions as metres"
+    );
 }
 
 fn glb_json(glb: &[u8]) -> serde_json::Value {
@@ -116,9 +141,7 @@ fn glb_position_extent(glb: &[u8]) -> [f64; 3] {
     let max = gltf["accessors"][0]["max"]
         .as_array()
         .expect("accessor max array");
-    [0, 1, 2].map(|k| {
-        max[k].as_f64().expect("max coord") - min[k].as_f64().expect("min coord")
-    })
+    [0, 1, 2].map(|k| max[k].as_f64().expect("max coord") - min[k].as_f64().expect("min coord"))
 }
 
 #[test]
@@ -155,9 +178,16 @@ fn single_part_glb_keeps_its_name_when_an_export_pivot_moves_the_node() {
     let bytes = scene.export_part_glb_bytes(None).unwrap();
     let json = glb_json(&bytes);
     assert_eq!(json["nodes"][0]["name"], "lid");
-    assert!(json["nodes"][0]["translation"].is_array(), "the pivot should translate the node: {}", json["nodes"][0]);
+    assert!(
+        json["nodes"][0]["translation"].is_array(),
+        "the pivot should translate the node: {}",
+        json["nodes"][0]
+    );
 
-    let path = std::env::temp_dir().join(format!("sculta-named-pivot-part-{}.glb", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "sculta-named-pivot-part-{}.glb",
+        std::process::id()
+    ));
     scene.export(&path, Some("lid")).unwrap();
     let file_bytes = std::fs::read(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -169,7 +199,10 @@ fn glb_is_scaled_to_metres_because_gltf_is_defined_in_metres() {
     // 100 x 50 x 20 mm == 0.1 x 0.05 x 0.02 m. glTF is Y-up: extent = [x, z, y].
     let mm = export_mesh_bytes_with_unit(&slab(), "glb", Unit::Millimeter).unwrap();
     let e = glb_position_extent(&mm);
-    assert!((e[0] - 0.1).abs() < 1e-6 && (e[1] - 0.02).abs() < 1e-6 && (e[2] - 0.05).abs() < 1e-6, "{e:?}");
+    assert!(
+        (e[0] - 0.1).abs() < 1e-6 && (e[1] - 0.02).abs() < 1e-6 && (e[2] - 0.05).abs() < 1e-6,
+        "{e:?}"
+    );
 
     let inch = export_mesh_bytes_with_unit(&slab(), "glb", Unit::Inch).unwrap();
     assert!((glb_position_extent(&inch)[0] - 2.54).abs() < 1e-5);
@@ -188,7 +221,9 @@ fn glb_import_converts_metres_back_to_the_scene_unit() {
         s.insert_asset("slab.glb", glb);
         let size = s.load_asset_mesh("slab.glb").unwrap().aabb().size();
         assert!(
-            (size.x - 100.0).abs() < 1e-4 && (size.y - 50.0).abs() < 1e-4 && (size.z - 20.0).abs() < 1e-4,
+            (size.x - 100.0).abs() < 1e-4
+                && (size.y - 50.0).abs() < 1e-4
+                && (size.z - 20.0).abs() < 1e-4,
             "{unit:?}: {size:?}"
         );
     }
@@ -208,8 +243,13 @@ fn glb_import_converts_metres_back_to_the_scene_unit() {
 fn stl_and_obj_have_no_unit_field_and_keep_model_units() {
     let mm_stl = export_mesh_bytes_with_unit(&slab(), "stl", Unit::Millimeter).unwrap();
     assert_eq!(mm_stl, export_mesh_bytes(&slab(), "stl").unwrap());
-    let obj = String::from_utf8(export_mesh_bytes_with_unit(&slab(), "obj", Unit::Millimeter).unwrap()).unwrap();
-    assert!(obj.contains("v 50") || obj.contains("v -50"), "OBJ should keep raw model units: {obj}");
+    let obj =
+        String::from_utf8(export_mesh_bytes_with_unit(&slab(), "obj", Unit::Millimeter).unwrap())
+            .unwrap();
+    assert!(
+        obj.contains("v 50") || obj.contains("v -50"),
+        "OBJ should keep raw model units: {obj}"
+    );
 }
 
 #[test]
@@ -226,7 +266,9 @@ fn scene_unit_flows_through_export_and_snapshots() {
     s.export(&p3, None).unwrap();
     s.export(&ps, None).unwrap();
     assert!(model_xml(&std::fs::read(&p3).unwrap()).contains("<model unit=\"millimeter\""));
-    assert!(std::fs::read_to_string(&ps).unwrap().contains("SI_UNIT(.MILLI.,.METRE.)"));
+    assert!(std::fs::read_to_string(&ps)
+        .unwrap()
+        .contains("SI_UNIT(.MILLI.,.METRE.)"));
 
     let mesh = s.merged_mesh(None).unwrap();
     assert_eq!(

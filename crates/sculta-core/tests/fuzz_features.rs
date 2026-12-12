@@ -17,7 +17,8 @@ use sculta_core::math::Vec3;
 use sculta_core::mesh::PolyMesh;
 use sculta_core::ops::{bevel_edges, shell_solid, subsurf_catmull_clark};
 use sculta_core::primitives::{
-    make_box, make_cone, make_cylinder, make_gear, make_loft, make_pipe, make_revolve, make_sphere, make_torus,
+    make_box, make_cone, make_cylinder, make_gear, make_loft, make_pipe, make_revolve, make_sphere,
+    make_torus,
 };
 use sculta_core::remesh::{bisect_mesh, remesh_voxel};
 use sculta_core::selector::EdgeSelector;
@@ -60,7 +61,11 @@ fn assert_features_sane(label: &str, f: &MeshFeatures) {
         assert!(v.is_finite(), "{label}: non-finite summary float {v}");
     }
     if let Some(w) = &f.wall_thickness {
-        assert!(w.min.is_finite() && w.min > 0.0, "{label}: bad wall_min {}", w.min);
+        assert!(
+            w.min.is_finite() && w.min > 0.0,
+            "{label}: bad wall_min {}",
+            w.min
+        );
         assert!(
             w.p01.is_finite() && w.p01 >= w.min && w.p01 <= w.median,
             "{label}: bad wall_p01 {} (min={}, med={})",
@@ -68,11 +73,19 @@ fn assert_features_sane(label: &str, f: &MeshFeatures) {
             w.min,
             w.median
         );
-        assert!(w.median.is_finite() && w.median >= w.min, "{label}: bad wall_med {}", w.median);
+        assert!(
+            w.median.is_finite() && w.median >= w.min,
+            "{label}: bad wall_med {}",
+            w.median
+        );
         assert!(w.samples > 0, "{label}: wall_thickness samples == 0");
     }
     for p in &f.planes {
-        assert!(p.area.is_finite() && p.area > 0.0, "{label}: bad plane area {}", p.area);
+        assert!(
+            p.area.is_finite() && p.area > 0.0,
+            "{label}: bad plane area {}",
+            p.area
+        );
         assert!(p.offset.is_finite(), "{label}: non-finite plane offset");
         for &v in p
             .normal
@@ -86,10 +99,22 @@ fn assert_features_sane(label: &str, f: &MeshFeatures) {
         }
     }
     for c in &f.cylinders {
-        assert!(c.kind == "bore" || c.kind == "boss", "{label}: bad kind {}", c.kind);
-        assert!(c.radius.is_finite() && c.radius > 0.0, "{label}: bad radius {}", c.radius);
+        assert!(
+            c.kind == "bore" || c.kind == "boss",
+            "{label}: bad kind {}",
+            c.kind
+        );
+        assert!(
+            c.radius.is_finite() && c.radius > 0.0,
+            "{label}: bad radius {}",
+            c.radius
+        );
         assert!((c.diameter - 2.0 * c.radius).abs() < 1e-9);
-        assert!(c.height.is_finite() && c.height > 0.0, "{label}: bad height {}", c.height);
+        assert!(
+            c.height.is_finite() && c.height > 0.0,
+            "{label}: bad height {}",
+            c.height
+        );
         assert!(c.arc_deg.is_finite() && c.arc_deg >= 175.0 && c.arc_deg <= 360.0);
         for &v in c.axis.iter().chain(&c.center) {
             assert!(v.is_finite(), "{label}: non-finite cylinder value {v}");
@@ -98,7 +123,10 @@ fn assert_features_sane(label: &str, f: &MeshFeatures) {
     let text = f.summary(label, Unit::Meter);
     assert!(!text.contains("NaN"), "{label}: NaN in summary:\n{text}");
     assert!(!text.contains("inf"), "{label}: inf in summary:\n{text}");
-    assert!(!text.contains("-0.000"), "{label}: -0.000 in summary:\n{text}");
+    assert!(
+        !text.contains("-0.000"),
+        "{label}: -0.000 in summary:\n{text}"
+    );
 }
 
 #[test]
@@ -223,13 +251,20 @@ fn fuzz_60_random_multi_bore_plates_exact_recovery() {
             };
             cyl.translate(hole_center);
             scene.set_part("cutter", cyl).unwrap();
-            scene.boolean_parts("plate", "cutter", BoolOp::Difference, false).unwrap();
+            scene
+                .boolean_parts("plate", "cutter", BoolOp::Difference, false)
+                .unwrap();
         }
 
         let expected_axis = ["+z", "+x", "+y"][axis_idx];
         let verify = |tag: &str, f: &MeshFeatures| {
             assert_features_sane(tag, f);
-            assert_eq!(f.planes.len(), 6, "{tag}: expected 6 planes, got {:?}", f.planes);
+            assert_eq!(
+                f.planes.len(),
+                6,
+                "{tag}: expected 6 planes, got {:?}",
+                f.planes
+            );
             let bores: Vec<_> = f.cylinders.iter().filter(|c| c.kind == "bore").collect();
             assert_eq!(
                 bores.len(),
@@ -297,15 +332,36 @@ fn fuzz_oblique_cylinders_and_counterbored_coaxial_holes() {
         let f = extract_features(&pipe);
         assert_features_sane(&format!("oblique_pipe_{i}"), &f);
         assert_eq!(f.planes.len(), 2, "oblique pipe {i}: planes={:?}", f.planes);
-        assert_eq!(f.cylinders.len(), 2, "oblique pipe {i}: cyls={:?}", f.cylinders);
+        assert_eq!(
+            f.cylinders.len(),
+            2,
+            "oblique pipe {i}: cyls={:?}",
+            f.cylinders
+        );
 
-        let bore = f.cylinders.iter().find(|c| c.kind == "bore").expect("missing oblique bore");
-        let boss = f.cylinders.iter().find(|c| c.kind == "boss").expect("missing oblique boss");
+        let bore = f
+            .cylinders
+            .iter()
+            .find(|c| c.kind == "bore")
+            .expect("missing oblique bore");
+        let boss = f
+            .cylinders
+            .iter()
+            .find(|c| c.kind == "boss")
+            .expect("missing oblique boss");
         for (label, c, exp_r) in [("bore", bore, r_in), ("boss", boss, r_out)] {
             let dot = Vec3::from_array(c.axis).dot(exp_axis).abs();
             assert!(dot > 0.995, "oblique {i} {label}: axis dot={dot}");
-            assert!((c.radius - exp_r).abs() < 0.015 * exp_r, "oblique {i} {label}: r={} vs {exp_r}", c.radius);
-            assert!((c.height - h).abs() < 0.02 * h, "oblique {i} {label}: h={} vs {h}", c.height);
+            assert!(
+                (c.radius - exp_r).abs() < 0.015 * exp_r,
+                "oblique {i} {label}: r={} vs {exp_r}",
+                c.radius
+            );
+            assert!(
+                (c.height - h).abs() < 0.02 * h,
+                "oblique {i} {label}: h={} vs {h}",
+                c.height
+            );
             assert!((Vec3::from_array(c.center) - shift).len() < 0.03 * exp_r);
         }
     }
@@ -317,19 +373,44 @@ fn fuzz_oblique_cylinders_and_counterbored_coaxial_holes() {
     let mut cbore = make_cylinder(0.8, 0.6, 32, 2);
     cbore.translate(Vec3::new(0.0, 0.0, 0.4)); // cuts z in [0.1, 0.5] (depth 0.4)
     scene.set_part("cbore", cbore).unwrap();
-    scene.boolean_parts("block", "cbore", BoolOp::Difference, false).unwrap();
+    scene
+        .boolean_parts("block", "cbore", BoolOp::Difference, false)
+        .unwrap();
     let through = make_cylinder(0.35, 2.0, 28, 3);
     scene.set_part("through", through).unwrap();
-    scene.boolean_parts("block", "through", BoolOp::Difference, false).unwrap();
+    scene
+        .boolean_parts("block", "through", BoolOp::Difference, false)
+        .unwrap();
 
     let (_, f) = scene.features(Some("block")).unwrap();
     assert_features_sane("counterbore", f);
     let bores: Vec<_> = f.cylinders.iter().filter(|c| c.kind == "bore").collect();
-    assert_eq!(bores.len(), 2, "expected 2 coaxial stepped bores, got {:?}", bores);
-    assert!((bores[0].radius - 0.8).abs() < 0.01, "cbore r={}", bores[0].radius);
-    assert!((bores[0].height - 0.4).abs() < 0.01, "cbore h={}", bores[0].height);
-    assert!((bores[1].radius - 0.35).abs() < 0.01, "through r={}", bores[1].radius);
-    assert!((bores[1].height - 0.6).abs() < 0.01, "through h={}", bores[1].height);
+    assert_eq!(
+        bores.len(),
+        2,
+        "expected 2 coaxial stepped bores, got {:?}",
+        bores
+    );
+    assert!(
+        (bores[0].radius - 0.8).abs() < 0.01,
+        "cbore r={}",
+        bores[0].radius
+    );
+    assert!(
+        (bores[0].height - 0.4).abs() < 0.01,
+        "cbore h={}",
+        bores[0].height
+    );
+    assert!(
+        (bores[1].radius - 0.35).abs() < 0.01,
+        "through r={}",
+        bores[1].radius
+    );
+    assert!(
+        (bores[1].height - 0.6).abs() < 0.01,
+        "through h={}",
+        bores[1].height
+    );
 }
 
 #[test]
@@ -345,7 +426,11 @@ fn fuzz_negative_shapes_no_false_cylinders() {
         let cone = make_cone(r0, r1, h, segs, 1);
         let f = extract_features(&cone);
         assert_features_sane(&format!("cone_{i}"), &f);
-        assert!(f.cylinders.is_empty(), "cone_{i} (r0={r0:.2}, r1={r1:.2}, h={h:.2}) false cyl: {:?}", f.cylinders);
+        assert!(
+            f.cylinders.is_empty(),
+            "cone_{i} (r0={r0:.2}, r1={r1:.2}, h={h:.2}) false cyl: {:?}",
+            f.cylinders
+        );
     }
 
     // 2. Beveled boxes (90deg fillets must NOT trigger false cylinders)
@@ -354,27 +439,48 @@ fn fuzz_negative_shapes_no_false_cylinders() {
         let bev = bevel_edges(&b, &EdgeSelector::Vertical, 0.25, segs, 2).unwrap();
         let f = extract_features(&bev);
         assert_features_sane(&format!("bevel_{segs}"), &f);
-        assert!(f.cylinders.is_empty(), "bevel segs={segs} false cyl: {:?}", f.cylinders);
+        assert!(
+            f.cylinders.is_empty(),
+            "bevel segs={segs} false cyl: {:?}",
+            f.cylinders
+        );
     }
 
     // 3. Hexagonal prism (60deg dihedral => 6 planar walls, 0 cylinders)
     let hex = make_cylinder(1.0, 2.0, 6, 1);
     let hf = extract_features(&hex);
     assert_features_sane("hex_prism", &hf);
-    assert!(hf.cylinders.is_empty(), "hex prism false cyl: {:?}", hf.cylinders);
-    assert_eq!(hf.planes.len(), 8, "hex prism should have 8 planar faces, got {:?}", hf.planes);
+    assert!(
+        hf.cylinders.is_empty(),
+        "hex prism false cyl: {:?}",
+        hf.cylinders
+    );
+    assert_eq!(
+        hf.planes.len(),
+        8,
+        "hex prism should have 8 planar faces, got {:?}",
+        hf.planes
+    );
 
     // 4. Multiple sphere & torus resolutions
     for (u, v) in [(12, 8), (20, 12), (32, 20)] {
         let s = make_sphere(1.2, u, v, 1);
         let sf = extract_features(&s);
         assert_features_sane(&format!("sphere_{u}x{v}"), &sf);
-        assert!(sf.cylinders.is_empty(), "sphere {u}x{v} false cyl: {:?}", sf.cylinders);
+        assert!(
+            sf.cylinders.is_empty(),
+            "sphere {u}x{v} false cyl: {:?}",
+            sf.cylinders
+        );
 
         let t = make_torus(2.2, 0.55, u, v, 2);
         let tf = extract_features(&t);
         assert_features_sane(&format!("torus_{u}x{v}"), &tf);
-        assert!(tf.cylinders.is_empty(), "torus {u}x{v} false cyl: {:?}", tf.cylinders);
+        assert!(
+            tf.cylinders.is_empty(),
+            "torus {u}x{v} false cyl: {:?}",
+            tf.cylinders
+        );
     }
 }
 
@@ -393,10 +499,15 @@ fn fuzz_100_random_complex_cad_parts_determinism_and_finiteness() {
                 let g = make_gear(teeth, module, h, 20.0, bore_r, 1).unwrap();
                 let f = extract_features(&g);
                 assert_features_sane(&format!("gear_{case}"), &f);
-                let has_bore = f.cylinders.iter().any(|c| {
-                    c.kind == "bore" && (c.radius - bore_r).abs() < 0.03 * bore_r
-                });
-                assert!(has_bore, "gear_{case} missing expected bore r={bore_r:.3}: {:?}", f.cylinders);
+                let has_bore = f
+                    .cylinders
+                    .iter()
+                    .any(|c| c.kind == "bore" && (c.radius - bore_r).abs() < 0.03 * bore_r);
+                assert!(
+                    has_bore,
+                    "gear_{case} missing expected bore r={bore_r:.3}: {:?}",
+                    f.cylinders
+                );
                 g
             }
             1 => {
@@ -427,7 +538,12 @@ fn fuzz_100_random_complex_cad_parts_determinism_and_finiteness() {
             }
             3 => {
                 // Shelled beveled box
-                let b = make_box(rng.range_f64(2.0, 4.0), rng.range_f64(2.0, 4.0), rng.range_f64(1.5, 3.0), 1);
+                let b = make_box(
+                    rng.range_f64(2.0, 4.0),
+                    rng.range_f64(2.0, 4.0),
+                    rng.range_f64(1.5, 3.0),
+                    1,
+                );
                 let bev = bevel_edges(&b, &EdgeSelector::Vertical, 0.2, 2, 2).unwrap();
                 shell_solid(&bev, 0.15, true, 3).unwrap()
             }
@@ -439,7 +555,8 @@ fn fuzz_100_random_complex_cad_parts_determinism_and_finiteness() {
             5 => {
                 // Bisected cylinder
                 let c = make_cylinder(rng.range_f64(0.6, 1.5), rng.range_f64(1.5, 3.0), 24, 1);
-                let n = Vec3::new(rng.range_f64(-1.0, 1.0), rng.range_f64(-1.0, 1.0), 0.5).normalized();
+                let n =
+                    Vec3::new(rng.range_f64(-1.0, 1.0), rng.range_f64(-1.0, 1.0), 0.5).normalized();
                 bisect_mesh(&c, n, 0.1, false, 2).unwrap()
             }
             _ => {
@@ -454,7 +571,10 @@ fn fuzz_100_random_complex_cad_parts_determinism_and_finiteness() {
         assert_features_sane(&format!("complex_{case}"), &f1);
         let j1 = serde_json::to_string(&f1).unwrap();
         let j2 = serde_json::to_string(&f2).unwrap();
-        assert_eq!(j1, j2, "complex_{case}: non-deterministic feature extraction!");
+        assert_eq!(
+            j1, j2,
+            "complex_{case}: non-deterministic feature extraction!"
+        );
     }
 }
 
@@ -466,17 +586,24 @@ fn fuzz_extreme_scales_and_huge_translations() {
         (1.0, Vec3::new(1e6, -2e6, 5e5)),
     ] {
         let mut scene = Scene::new();
-        scene.add_box("p", 4.0 * scale, 2.0 * scale, 0.4 * scale, shift).unwrap();
+        scene
+            .add_box("p", 4.0 * scale, 2.0 * scale, 0.4 * scale, shift)
+            .unwrap();
         let mut hole = make_cylinder(0.4 * scale, 1.0 * scale, 28, 2);
         hole.translate(shift);
         scene.set_part("h", hole).unwrap();
-        scene.boolean_parts("p", "h", BoolOp::Difference, false).unwrap();
+        scene
+            .boolean_parts("p", "h", BoolOp::Difference, false)
+            .unwrap();
 
         let (_, f) = scene.features(Some("p")).unwrap();
         assert_features_sane(&format!("scale_{scale}"), f);
         assert_eq!(f.planes.len(), 6);
         assert_eq!(f.cylinders.len(), 1);
-        assert_eq!(f.cylinders[0].kind, "bore", "scale={scale} shift={shift:?} f={f:?}");
+        assert_eq!(
+            f.cylinders[0].kind, "bore",
+            "scale={scale} shift={shift:?} f={f:?}"
+        );
         assert!((f.cylinders[0].radius - 0.4 * scale).abs() < 0.01 * scale);
         assert_eq!(f.symmetry, [true, true, true]);
         let wt = f.wall_thickness.as_ref().unwrap();
@@ -499,7 +626,9 @@ fn cache_invalidation_on_mutation_and_cow_rollback() {
     // Mutate part -> cache must invalidate and reflect the new bore
     let hole = make_cylinder(0.5, 1.0, 24, 2);
     scene.set_part("h", hole).unwrap();
-    scene.boolean_parts("p", "h", BoolOp::Difference, false).unwrap();
+    scene
+        .boolean_parts("p", "h", BoolOp::Difference, false)
+        .unwrap();
 
     let (_, f_after) = scene.features(Some("p")).unwrap();
     let ptr_after = f_after as *const _;
@@ -510,13 +639,19 @@ fn cache_invalidation_on_mutation_and_cow_rollback() {
     scene.rollback("clean").unwrap();
     let (_, f_rolled) = scene.features(Some("p")).unwrap();
     let ptr_rolled = f_rolled as *const _;
-    assert!(std::ptr::eq(ptr_before, ptr_rolled), "rollback should restore original cached Arc");
+    assert!(
+        std::ptr::eq(ptr_before, ptr_rolled),
+        "rollback should restore original cached Arc"
+    );
     assert_eq!(f_rolled.cylinders.len(), 0);
 
     // Undo restores the mutated Arc<CachedPart> WITH its cached features!
     scene.undo().unwrap();
     let (_, f_undone) = scene.features(Some("p")).unwrap();
     let ptr_undone = f_undone as *const _;
-    assert!(std::ptr::eq(ptr_after, ptr_undone), "undo should restore mutated cached Arc");
+    assert!(
+        std::ptr::eq(ptr_after, ptr_undone),
+        "undo should restore mutated cached Arc"
+    );
     assert_eq!(f_undone.cylinders.len(), 1);
 }

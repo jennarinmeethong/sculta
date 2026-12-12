@@ -158,7 +158,11 @@ fn extrude_inward_pocket(
         tool.add_face(up, op_id, None);
         tool.add_face(down, op_id, None);
     }
-    let mut walls: Vec<(usize, usize)> = dir_edges.iter().copied().filter(|&(u, v)| !dir_edges.contains(&(v, u))).collect();
+    let mut walls: Vec<(usize, usize)> = dir_edges
+        .iter()
+        .copied()
+        .filter(|&(u, v)| !dir_edges.contains(&(v, u)))
+        .collect();
     walls.sort_unstable();
     for (u, v) in walls {
         tool.add_face(smallvec![top[&v], top[&u], bot[&u], bot[&v]], op_id, None);
@@ -170,15 +174,25 @@ fn extrude_inward_pocket(
     if tool_vol < 0.0 {
         tool.flip_winding();
     }
-    let mut out = crate::boolean::boolean_op(mesh, &tool, crate::boolean::BoolOp::Difference, Some("extrude"), op_id)
-        .map_err(|e| format!("extrude: inward distance {dist} could not be cut as a pocket ({e})"))?;
+    let mut out = crate::boolean::boolean_op(
+        mesh,
+        &tool,
+        crate::boolean::BoolOp::Difference,
+        Some("extrude"),
+        op_id,
+    )
+    .map_err(|e| format!("extrude: inward distance {dist} could not be cut as a pocket ({e})"))?;
     if out.faces.is_empty() {
         return Err(format!("extrude: inward distance {dist} pushes the selected faces through the whole part (nothing would remain)"));
     }
     let dir = offset.normalized();
     for fi in 0..out.faces.len() {
         if out.faces[fi].has_tag("bool:extrude") {
-            let tag = if out.face_normal(fi).dot(dir) < -0.5 { "cap" } else { "wall" };
+            let tag = if out.face_normal(fi).dot(dir) < -0.5 {
+                "cap"
+            } else {
+                "wall"
+            };
             out.faces[fi].add_tag(tag);
         }
     }
@@ -200,7 +214,9 @@ pub fn inset_faces(
         return Err("inset: face selector matched 0 faces".into());
     }
     if !amount.is_finite() || amount <= 0.0 {
-        return Err(format!("inset: amount must be a finite distance > 0 (got {amount})"));
+        return Err(format!(
+            "inset: amount must be a finite distance > 0 (got {amount})"
+        ));
     }
     if !depth.is_finite() {
         return Err(format!("inset: depth must be finite (got {depth})"));
@@ -230,7 +246,9 @@ pub fn inset_faces(
             let e = e - nrm * e.dot(nrm);
             let l = e.len();
             if n < 3 || !l.is_finite() || l < 1e-12 || nrm.len_sq() < 0.5 {
-                return Err(format!("inset: face {fi} is degenerate (zero-length edge or zero area)"));
+                return Err(format!(
+                    "inset: face {fi} is degenerate (zero-length edge or zero area)"
+                ));
             }
             edge_dir.push(e / l);
             edge_len.push(l);
@@ -242,7 +260,9 @@ pub fn inset_faces(
             let n_next = nrm.cross(edge_dir[i]);
             let denom = 1.0 + n_prev.dot(n_next);
             if denom < 1e-6 {
-                return Err(format!("inset: face {fi} has a corner that folds back on itself; it cannot be offset"));
+                return Err(format!(
+                    "inset: face {fi} has a corner that folds back on itself; it cannot be offset"
+                ));
             }
             corner.push((n_prev + n_next) / denom);
         }
@@ -334,9 +354,15 @@ pub fn bevel_edges_with_warning(
         // Only then is the (costlier) self-intersection test run, and only a bevel that turns a
         // clean input into a self-intersecting one is rejected.
         if warning.as_deref().is_some_and(|w| w.contains("clamped to")) {
-            use crate::boolean::{check_self_intersections_with_witness, OverlapCheck, SELF_INTERSECTION_BUDGET};
-            if let (OverlapCheck::Overlap, at) = check_self_intersections_with_witness(&out, SELF_INTERSECTION_BUDGET) {
-                if check_self_intersections_with_witness(mesh, SELF_INTERSECTION_BUDGET).0 == OverlapCheck::Clear {
+            use crate::boolean::{
+                check_self_intersections_with_witness, OverlapCheck, SELF_INTERSECTION_BUDGET,
+            };
+            if let (OverlapCheck::Overlap, at) =
+                check_self_intersections_with_witness(&out, SELF_INTERSECTION_BUDGET)
+            {
+                if check_self_intersections_with_witness(mesh, SELF_INTERSECTION_BUDGET).0
+                    == OverlapCheck::Clear
+                {
                     let near = at
                         .filter(|p| p.is_finite())
                         .map(|p| format!(" near ({:.3}, {:.3}, {:.3})", p.x, p.y, p.z))
@@ -385,7 +411,8 @@ fn bevel_edges_unchecked(
 
     // Specialized exact path 1: Vertical edges of a Z-prism/box (with or without holes)
     if matches!(sel, EdgeSelector::Vertical) {
-        if let Some((filleted, clamped_w)) = try_bevel_vertical_prism(mesh, width, segments, op_id) {
+        if let Some((filleted, clamped_w)) = try_bevel_vertical_prism(mesh, width, segments, op_id)
+        {
             if let Some(w_used) = clamped_w {
                 warnings.push(format!(
                     "bevel: width={width} clamped to {w_used:.4} to fit edge geometry"
@@ -402,7 +429,9 @@ fn bevel_edges_unchecked(
     ) {
         let do_top = matches!(sel, EdgeSelector::TopRim | EdgeSelector::OuterRim);
         let do_bot = matches!(sel, EdgeSelector::BottomRim | EdgeSelector::OuterRim);
-        if let Some((mut beveled, clamped_w)) = try_bevel_z_rims(mesh, width, segments, do_top, do_bot, op_id) {
+        if let Some((mut beveled, clamped_w)) =
+            try_bevel_z_rims(mesh, width, segments, do_top, do_bot, op_id)
+        {
             if let Some(w_used) = clamped_w {
                 warnings.push(format!(
                     "bevel: width={width} clamped to {w_used:.4} to fit edge geometry"
@@ -440,7 +469,10 @@ fn bevel_edges_unchecked(
 fn simplify_collinear_2d(pts: &[(f64, f64)], rel_eps: f64) -> Vec<(f64, f64)> {
     let mut cur: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
     for &p in pts {
-        if cur.last().is_none_or(|&q| (p.0 - q.0).hypot(p.1 - q.1) > 1e-12) {
+        if cur
+            .last()
+            .is_none_or(|&q| (p.0 - q.0).hypot(p.1 - q.1) > 1e-12)
+        {
             cur.push(p);
         }
     }
@@ -564,8 +596,14 @@ fn extract_z_prism_footprint(mesh: &PolyMesh) -> Option<ZPrismFootprint> {
         if f.verts.len() < 3 {
             return None;
         }
-        let all_top = f.verts.iter().all(|&vi| (mesh.verts[vi].z - z1).abs() < z_tol);
-        let all_bot = f.verts.iter().all(|&vi| (mesh.verts[vi].z - z0).abs() < z_tol);
+        let all_top = f
+            .verts
+            .iter()
+            .all(|&vi| (mesh.verts[vi].z - z1).abs() < z_tol);
+        let all_bot = f
+            .verts
+            .iter()
+            .all(|&vi| (mesh.verts[vi].z - z0).abs() < z_tol);
         let fnrm = mesh.face_normal(fi);
         if all_top && (fnrm.z > 0.99 || fnrm.len_sq() < 1e-12) {
             top_faces.push(fi);
@@ -843,7 +881,12 @@ fn try_bevel_vertical_prism(
     segments: usize,
     op_id: u32,
 ) -> Option<(PolyMesh, Option<f64>)> {
-    let ZPrismFootprint { z0, z1, outer: poly, holes } = extract_z_prism_footprint(mesh)?;
+    let ZPrismFootprint {
+        z0,
+        z1,
+        outer: poly,
+        holes,
+    } = extract_z_prism_footprint(mesh)?;
     let n = poly.len();
     let mut rounded: Vec<(f64, f64)> = Vec::with_capacity(n * (segments + 1));
     let mut fillet_cyls: Vec<(AnalyticSurface, bool)> = Vec::new();
@@ -898,7 +941,10 @@ fn try_bevel_vertical_prism(
                 continue;
             }
             let dist_c = d / half_angle.cos();
-            let center = (curr.0 + (bis.0 / bl) * dist_c, curr.1 + (bis.1 / bl) * dist_c);
+            let center = (
+                curr.0 + (bis.0 / bl) * dist_c,
+                curr.1 + (bis.1 / bl) * dist_c,
+            );
             if segments >= 3 && arc_r > 1e-7 {
                 // CCW outer loop: convex corner turns left (`u2 × u1 > 0`), concave turns right.
                 let cross_z = u2.0 * u1.1 - u2.1 * u1.0;
@@ -1000,7 +1046,12 @@ type TaggedZPrismRing<'a> = (Vec<(f64, f64)>, f64, &'a str);
 
 /// Extract ordered horizontal rings `(poly_xy, z)` from bottom face to top face on a Z-prism
 /// (including prisms that already have a top or bottom bevel!). Returns `None` if mesh is not a layered Z-prism.
-fn extract_z_prism_rings(mesh: &PolyMesh, bot_fi: usize, top_fi: usize, z_tol: f64) -> Option<Vec<ZPrismRing>> {
+fn extract_z_prism_rings(
+    mesh: &PolyMesh,
+    bot_fi: usize,
+    top_fi: usize,
+    z_tol: f64,
+) -> Option<Vec<ZPrismRing>> {
     let bot_raw = &mesh.faces[bot_fi].verts;
     let top_raw = &mesh.faces[top_fi].verts;
     let n = bot_raw.len();
@@ -1178,7 +1229,8 @@ fn max_safe_poly_inset(poly: &[(f64, f64)]) -> f64 {
         }
         let tx = ex / elen;
         let ty = ey / elen;
-        let shrink_rate = (miters[i].0 * tx + miters[i].1 * ty) - (miters[j].0 * tx + miters[j].1 * ty);
+        let shrink_rate =
+            (miters[i].0 * tx + miters[i].1 * ty) - (miters[j].0 * tx + miters[j].1 * ty);
         if shrink_rate > 1e-9 {
             max_d = max_d.min(0.9 * elen / shrink_rate);
         }
@@ -1281,7 +1333,9 @@ fn try_bevel_z_rims(
 
     // Helper: check if two consecutive rings have identical XY (i.e. a vertical side wall)
     let is_same_xy = |a: &[(f64, f64)], b: &[(f64, f64)]| -> bool {
-        a.iter().zip(b.iter()).all(|(p, q)| (p.0 - q.0).hypot(p.1 - q.1) < xy_tol)
+        a.iter()
+            .zip(b.iter())
+            .all(|(p, q)| (p.0 - q.0).hypot(p.1 - q.1) < xy_tol)
     };
 
     // Build final ring stack `(poly_xy, z, tag_from_prev)` preserving untouched ends!
@@ -1529,7 +1583,9 @@ fn try_bevel_z_rims_footprint(
     for _ in 0..6 {
         let inset_outer = inset_ccw_poly(&outer, w);
         if !poly_has_self_intersection_2d(&inset_outer)
-            && holes.iter().all(|hole| loops_disjoint_and_contained(&inset_outer, hole))
+            && holes
+                .iter()
+                .all(|hole| loops_disjoint_and_contained(&inset_outer, hole))
         {
             inset_ok = true;
             break;
@@ -1658,11 +1714,8 @@ fn try_bevel_z_rims_footprint(
         m.add_face(top_f, op_id, Some("top"));
     } else {
         let bot_tris = triangulate_polygon_with_holes_2d(&clean_rings[0].0, &rings[0], &bot_holes);
-        let top_tris = triangulate_polygon_with_holes_2d(
-            &clean_rings.last()?.0,
-            top_ring,
-            &top_holes,
-        );
+        let top_tris =
+            triangulate_polygon_with_holes_2d(&clean_rings.last()?.0, top_ring, &top_holes);
         if bot_tris.is_empty() || top_tris.is_empty() {
             return None;
         }
@@ -1823,9 +1876,21 @@ fn bevel_general_polyhedron(
             let l_sel = v_sel.len();
             let l_left = v_left.len();
             let l_right = v_right.len();
-            let u_sel = if l_sel > 1e-12 { v_sel / l_sel } else { Vec3::ZERO };
-            let u_left = if l_left > 1e-12 { v_left / l_left } else { Vec3::ZERO };
-            let u_right = if l_right > 1e-12 { v_right / l_right } else { Vec3::ZERO };
+            let u_sel = if l_sel > 1e-12 {
+                v_sel / l_sel
+            } else {
+                Vec3::ZERO
+            };
+            let u_left = if l_left > 1e-12 {
+                v_left / l_left
+            } else {
+                Vec3::ZERO
+            };
+            let u_right = if l_right > 1e-12 {
+                v_right / l_right
+            } else {
+                Vec3::ZERO
+            };
             let sin_left = u_left.cross(u_sel).len();
             let sin_right = u_right.cross(u_sel).len();
             let collinear_cap = d >= 4 && u_left.cross(u_right).len() <= 1e-3;
@@ -1842,8 +1907,16 @@ fn bevel_general_polyhedron(
                 }
                 continue;
             }
-            let frac_left = if affected_verts.contains(&w_left) { 0.45 } else { 0.85 };
-            let frac_right = if affected_verts.contains(&w_right) { 0.45 } else { 0.85 };
+            let frac_left = if affected_verts.contains(&w_left) {
+                0.45
+            } else {
+                0.85
+            };
+            let frac_right = if affected_verts.contains(&w_right) {
+                0.45
+            } else {
+                0.85
+            };
             let t_left = (width / sin_left.max(0.35)).min(frac_left * l_left);
             let t_right = (width / sin_right.max(0.35)).min(frac_right * l_right);
             if t_left * sin_left < width - 1e-9 {
@@ -1981,7 +2054,11 @@ fn bevel_general_polyhedron(
                     let uk = vk / lk;
                     let pk = dir_scale.dot(uk);
                     if pk > 1e-6 {
-                        let frac = if affected_verts.contains(&wk) { 0.45 } else { 0.85 };
+                        let frac = if affected_verts.contains(&wk) {
+                            0.45
+                        } else {
+                            0.85
+                        };
                         max_w = max_w.min(frac * lk / pk);
                     }
                 }
@@ -2118,10 +2195,18 @@ fn bevel_general_polyhedron(
         let (a, b) = if forward { (u, v) } else { (v, u) };
         // `f0` traverses `a -> b`: its corner at `a` leaves along `(a, b)` (last mapped vert),
         // and its corner at `b` enters along `(a, b)` (first mapped vert). Opposite for `f1`.
-        let a0 = face_corner_map.get(&(f0, a)).and_then(|v| v.last().copied());
-        let b0 = face_corner_map.get(&(f0, b)).and_then(|v| v.first().copied());
-        let b1 = face_corner_map.get(&(f1, b)).and_then(|v| v.last().copied());
-        let a1 = face_corner_map.get(&(f1, a)).and_then(|v| v.first().copied());
+        let a0 = face_corner_map
+            .get(&(f0, a))
+            .and_then(|v| v.last().copied());
+        let b0 = face_corner_map
+            .get(&(f0, b))
+            .and_then(|v| v.first().copied());
+        let b1 = face_corner_map
+            .get(&(f1, b))
+            .and_then(|v| v.last().copied());
+        let a1 = face_corner_map
+            .get(&(f1, a))
+            .and_then(|v| v.first().copied());
         if let (Some(a0), Some(b0), Some(b1), Some(a1)) = (a0, b0, b1, a1) {
             let mut quad: SmallVec<[usize; 4]> = SmallVec::new();
             for x in [a0, a1, b1, b0] {
@@ -2140,7 +2225,10 @@ fn bevel_general_polyhedron(
     }
 
     if strips_emitted == 0 {
-        return Err("bevel: selected edges could not be beveled at this width (0 bevel strips emitted)".into());
+        return Err(
+            "bevel: selected edges could not be beveled at this width (0 bevel strips emitted)"
+                .into(),
+        );
     }
 
     // 3. Emit vertex corner polygons at >= 3-selected-edge junctions
@@ -2283,7 +2371,11 @@ fn catmull_clark_step(mesh: &PolyMesh, crease_cos: Option<f64>, op_id: u32) -> P
             true
         };
         let ep = if run == 2 && !is_sharp_crease {
-            (mesh.verts[u] + mesh.verts[v] + face_pts[half_edges[i].1 as usize] + face_pts[half_edges[i + 1].1 as usize]) * 0.25
+            (mesh.verts[u]
+                + mesh.verts[v]
+                + face_pts[half_edges[i].1 as usize]
+                + face_pts[half_edges[i + 1].1 as usize])
+                * 0.25
         } else {
             mid
         };
@@ -2397,7 +2489,13 @@ pub fn shell_solid(
         }
     }
 
-    if let Some(ZPrismFootprint { z0, z1, outer, holes }) = extract_z_prism_footprint(mesh) {
+    if let Some(ZPrismFootprint {
+        z0,
+        z1,
+        outer,
+        holes,
+    }) = extract_z_prism_footprint(mesh)
+    {
         let inner_outer = offset_polygon_2d(&outer, thickness)
             .ok_or_else(|| "shell thickness exceeds wall or notch width".to_string())?;
         let mut inner_holes: Vec<Vec<(f64, f64)>> = Vec::with_capacity(holes.len());
@@ -2413,7 +2511,8 @@ pub fn shell_solid(
                     || (0..prev.len()).any(|i| {
                         let a = prev[i];
                         let b = prev[(i + 1) % prev.len()];
-                        (0..ih.len()).any(|j| segs_properly_intersect(a, b, ih[j], ih[(j + 1) % ih.len()]))
+                        (0..ih.len())
+                            .any(|j| segs_properly_intersect(a, b, ih[j], ih[(j + 1) % ih.len()]))
                     });
                 if overlap {
                     return Err("shell thickness exceeds clearance between adjacent holes".into());
@@ -2465,7 +2564,12 @@ pub fn shell_solid(
                 }
                 let p = cavity.verts[vi];
                 for &(surf, ss, r_orig) in &offset_cyls {
-                    let AnalyticSurface::Cylinder { origin, radius: r_off, .. } = surf else {
+                    let AnalyticSurface::Cylinder {
+                        origin,
+                        radius: r_off,
+                        ..
+                    } = surf
+                    else {
                         continue;
                     };
                     let dx = p.x - origin.x;
@@ -2521,7 +2625,12 @@ pub fn shell_solid(
 }
 
 /// Mirror a mesh across the X=0, Y=0, or Z=0 plane, optionally unioning with the original.
-pub fn mirror_mesh(mesh: &PolyMesh, axis: char, union_with_orig: bool, op_id: u32) -> Result<PolyMesh, String> {
+pub fn mirror_mesh(
+    mesh: &PolyMesh,
+    axis: char,
+    union_with_orig: bool,
+    op_id: u32,
+) -> Result<PolyMesh, String> {
     let mut m = mesh.clone();
     match axis.to_ascii_lowercase() {
         'x' => m.scale(Vec3::new(-1.0, 1.0, 1.0)),
@@ -2633,12 +2742,16 @@ pub fn array_radial_ex_bounded(
     }
     let ax = axis.to_ascii_lowercase();
     if !matches!(ax, 'x' | 'y' | 'z') {
-        return Err(format!("invalid radial array axis '{axis}' (use x, y, or z)"));
+        return Err(format!(
+            "invalid radial array axis '{axis}' (use x, y, or z)"
+        ));
     }
     const MAX_TOTAL: usize = 256;
     const MAX_CSG_UNIONS: usize = 64;
     if count > MAX_TOTAL {
-        return Err(format!("radial array count {count} exceeds limit ({MAX_TOTAL})"));
+        return Err(format!(
+            "radial array count {count} exceeds limit ({MAX_TOTAL})"
+        ));
     }
     let mut base = mesh.clone();
     if radius.abs() > 1e-12 {
@@ -2727,7 +2840,9 @@ pub fn decimate_mesh(
         return Err("decimate: empty mesh".into());
     }
     if !target_ratio.is_finite() || target_ratio <= 0.0 {
-        return Err(format!("decimate: ratio must be finite and > 0 (got {target_ratio})"));
+        return Err(format!(
+            "decimate: ratio must be finite and > 0 (got {target_ratio})"
+        ));
     }
     let ratio = target_ratio.clamp(0.05, 1.0);
     // Triangulate into working mesh
@@ -2755,20 +2870,30 @@ pub fn decimate_mesh(
         #[inline]
         fn from_plane(a: f64, b: f64, c: f64, d: f64) -> Self {
             Self([
-                a * a, a * b, a * c, a * d,
-                b * b, b * c, b * d,
-                c * c, c * d,
+                a * a,
+                a * b,
+                a * c,
+                a * d,
+                b * b,
+                b * c,
+                b * d,
+                c * c,
+                c * d,
                 d * d,
             ])
         }
         #[inline]
         fn add_assign(&mut self, o: &Quadric) {
-            for i in 0..10 { self.0[i] += o.0[i]; }
+            for i in 0..10 {
+                self.0[i] += o.0[i];
+            }
         }
         #[inline]
         fn add(&self, o: &Quadric) -> Quadric {
             let mut r = Quadric::default();
-            for i in 0..10 { r.0[i] = self.0[i] + o.0[i]; }
+            for i in 0..10 {
+                r.0[i] = self.0[i] + o.0[i];
+            }
             r
         }
         #[inline]
@@ -2779,7 +2904,7 @@ pub fn decimate_mesh(
                 + y * (q[4] * y + 2.0 * (q[5] * z + q[6]))
                 + z * (q[7] * z + 2.0 * q[8])
                 + q[9])
-            .max(0.0)
+                .max(0.0)
         }
     }
 
@@ -2826,11 +2951,17 @@ pub fn decimate_mesh(
     }
     impl Eq for EdgeItem {}
     impl PartialOrd for EdgeItem {
-        fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+            Some(self.cmp(other))
+        }
     }
     impl Ord for EdgeItem {
         fn cmp(&self, other: &Self) -> Ordering {
-            other.cost.total_cmp(&self.cost).then_with(|| self.u.cmp(&other.u)).then_with(|| self.v.cmp(&other.v))
+            other
+                .cost
+                .total_cmp(&self.cost)
+                .then_with(|| self.u.cmp(&other.u))
+                .then_with(|| self.v.cmp(&other.v))
         }
     }
 
@@ -2843,14 +2974,24 @@ pub fn decimate_mesh(
         let pm = (pu + pv) * 0.5;
         let mut best = (q.eval(pm), pm);
         let eu = q.eval(pu);
-        if eu < best.0 { best = (eu, pu); }
+        if eu < best.0 {
+            best = (eu, pu);
+        }
         let ev = q.eval(pv);
-        if ev < best.0 { best = (ev, pv); }
+        if ev < best.0 {
+            best = (ev, pv);
+        }
 
         // Exact Garland-Heckbert 3x3 symmetric QEM optimal point: A * x = -b
-        let a00 = q.0[0]; let a01 = q.0[1]; let a02 = q.0[2]; let b0 = -q.0[3];
-        let a11 = q.0[4]; let a12 = q.0[5]; let b1 = -q.0[6];
-        let a22 = q.0[7]; let b2 = -q.0[8];
+        let a00 = q.0[0];
+        let a01 = q.0[1];
+        let a02 = q.0[2];
+        let b0 = -q.0[3];
+        let a11 = q.0[4];
+        let a12 = q.0[5];
+        let b1 = -q.0[6];
+        let a22 = q.0[7];
+        let b2 = -q.0[8];
         let c00 = a11 * a22 - a12 * a12;
         let c01 = a02 * a12 - a01 * a22;
         let c02 = a01 * a12 - a02 * a11;
@@ -2866,12 +3007,25 @@ pub fn decimate_mesh(
                 (c02 * b0 + c12 * b1 + c22 * b2) * inv_d,
             );
             let elen = (pu - pv).len() * qem_aabb_pad;
-            let mn = Vec3::new(pu.x.min(pv.x) - elen, pu.y.min(pv.y) - elen, pu.z.min(pv.z) - elen);
-            let mx = Vec3::new(pu.x.max(pv.x) + elen, pu.y.max(pv.y) + elen, pu.z.max(pv.z) + elen);
-            if opt.x.is_finite() && opt.y.is_finite() && opt.z.is_finite()
-                && opt.x >= mn.x && opt.x <= mx.x
-                && opt.y >= mn.y && opt.y <= mx.y
-                && opt.z >= mn.z && opt.z <= mx.z
+            let mn = Vec3::new(
+                pu.x.min(pv.x) - elen,
+                pu.y.min(pv.y) - elen,
+                pu.z.min(pv.z) - elen,
+            );
+            let mx = Vec3::new(
+                pu.x.max(pv.x) + elen,
+                pu.y.max(pv.y) + elen,
+                pu.z.max(pv.z) + elen,
+            );
+            if opt.x.is_finite()
+                && opt.y.is_finite()
+                && opt.z.is_finite()
+                && opt.x >= mn.x
+                && opt.x <= mx.x
+                && opt.y >= mn.y
+                && opt.y <= mx.y
+                && opt.z >= mn.z
+                && opt.z <= mx.z
             {
                 let eo = q.eval(opt);
                 if eo < best.0 {
@@ -2892,7 +3046,14 @@ pub fn decimate_mesh(
             let e = if a < b { (a, b) } else { (b, a) };
             if seen_edges.insert(e) {
                 let (cost, best_pt) = eval_edge(e.0, e.1, &verts, &quadrics);
-                heap.push(EdgeItem { cost, u: e.0, v: e.1, ver_u: 0, ver_v: 0, best_pt });
+                heap.push(EdgeItem {
+                    cost,
+                    u: e.0,
+                    v: e.1,
+                    ver_u: 0,
+                    ver_v: 0,
+                    best_pt,
+                });
             }
         }
     }
@@ -2904,7 +3065,11 @@ pub fn decimate_mesh(
     while live_count > goal {
         let Some(item) = heap.pop() else { break };
         let (u, v) = (item.u, item.v);
-        if !alive_vert[u] || !alive_vert[v] || vert_ver[u] != item.ver_u || vert_ver[v] != item.ver_v {
+        if !alive_vert[u]
+            || !alive_vert[v]
+            || vert_ver[u] != item.ver_u
+            || vert_ver[v] != item.ver_v
+        {
             continue;
         }
 
@@ -2913,12 +3078,18 @@ pub fn decimate_mesh(
         nbrs_v.clear();
         let mut shared_tris = 0usize;
         for &ti in &v_tris[u] {
-            if !alive_tri[ti] { continue; }
+            if !alive_tri[ti] {
+                continue;
+            }
             let t = tris[ti].0;
             let has_v = t[0] == v || t[1] == v || t[2] == v;
-            if has_v { shared_tris += 1; }
+            if has_v {
+                shared_tris += 1;
+            }
             for &w in &t {
-                if w != u && !nbrs_u.contains(&w) { nbrs_u.push(w); }
+                if w != u && !nbrs_u.contains(&w) {
+                    nbrs_u.push(w);
+                }
             }
         }
         if shared_tris != 2 {
@@ -2926,9 +3097,13 @@ pub fn decimate_mesh(
             continue;
         }
         for &ti in &v_tris[v] {
-            if !alive_tri[ti] { continue; }
+            if !alive_tri[ti] {
+                continue;
+            }
             for &w in &tris[ti].0 {
-                if w != v && !nbrs_v.contains(&w) { nbrs_v.push(w); }
+                if w != v && !nbrs_v.contains(&w) {
+                    nbrs_v.push(w);
+                }
             }
         }
 
@@ -2973,17 +3148,33 @@ pub fn decimate_mesh(
         }
         let mut bad = false;
         for &ti in v_tris[u].iter().chain(v_tris[v].iter()) {
-            if !alive_tri[ti] { continue; }
+            if !alive_tri[ti] {
+                continue;
+            }
             let t = tris[ti].0;
             if (t[0] == u || t[1] == u || t[2] == u) && (t[0] == v || t[1] == v || t[2] == v) {
                 continue; // collapsed triangle
             }
             let old_n = (verts[t[1]] - verts[t[0]]).cross(verts[t[2]] - verts[t[0]]);
             let old_l = old_n.len();
-            if old_l < 1e-12 { continue; }
-            let p0 = if t[0] == u || t[0] == v { new_p } else { verts[t[0]] };
-            let p1 = if t[1] == u || t[1] == v { new_p } else { verts[t[1]] };
-            let p2 = if t[2] == u || t[2] == v { new_p } else { verts[t[2]] };
+            if old_l < 1e-12 {
+                continue;
+            }
+            let p0 = if t[0] == u || t[0] == v {
+                new_p
+            } else {
+                verts[t[0]]
+            };
+            let p1 = if t[1] == u || t[1] == v {
+                new_p
+            } else {
+                verts[t[1]]
+            };
+            let p2 = if t[2] == u || t[2] == v {
+                new_p
+            } else {
+                verts[t[2]]
+            };
             let new_n = (p1 - p0).cross(p2 - p0);
             let new_l = new_n.len();
             if new_l < 1e-12 || (old_n.dot(new_n) / (old_l * new_l)) < 0.25 {
@@ -3003,14 +3194,18 @@ pub fn decimate_mesh(
 
         let moved = std::mem::take(&mut v_tris[v]);
         for ti in moved {
-            if !alive_tri[ti] { continue; }
+            if !alive_tri[ti] {
+                continue;
+            }
             let t = &mut tris[ti].0;
             if t[0] == u || t[1] == u || t[2] == u {
                 alive_tri[ti] = false;
                 live_count = live_count.saturating_sub(1);
             } else {
                 for slot in t.iter_mut() {
-                    if *slot == v { *slot = u; }
+                    if *slot == v {
+                        *slot = u;
+                    }
                 }
                 v_tris[u].push(ti);
             }
@@ -3029,7 +3224,14 @@ pub fn decimate_mesh(
         for w in uniq_n {
             let (a, b) = if u < w { (u, w) } else { (w, u) };
             let (cost, best_pt) = eval_edge(a, b, &verts, &quadrics);
-            heap.push(EdgeItem { cost, u: a, v: b, ver_u: vert_ver[a], ver_v: vert_ver[b], best_pt });
+            heap.push(EdgeItem {
+                cost,
+                u: a,
+                v: b,
+                ver_u: vert_ver[a],
+                ver_v: vert_ver[b],
+                best_pt,
+            });
         }
     }
 
@@ -3041,7 +3243,9 @@ pub fn decimate_mesh(
     out.weighted_normals = mesh.weighted_normals;
     let mut remap: Vec<Option<usize>> = vec![None; verts.len()];
     for (ti, (t, mat_id, tags)) in tris.into_iter().enumerate() {
-        if !alive_tri[ti] { continue; }
+        if !alive_tri[ti] {
+            continue;
+        }
         let mut nv = SmallVec::<[usize; 4]>::new();
         for vi in t {
             let mapped = match remap[vi] {
@@ -3112,10 +3316,16 @@ impl Default for VColorParams {
 /// and underside/base ambient occlusion darkening.
 pub fn op_vcolor(mesh: &PolyMesh, params: &VColorParams) -> Result<PolyMesh, String> {
     if params.axis > 2 {
-        return Err(format!("vcolor: axis must be 0 (x), 1 (y), or 2 (z) (got {})", params.axis));
+        return Err(format!(
+            "vcolor: axis must be 0 (x), 1 (y), or 2 (z) (got {})",
+            params.axis
+        ));
     }
     if !params.ambient.is_finite() || !(0.0..=1.0).contains(&params.ambient) {
-        return Err(format!("vcolor: ambient must be in [0, 1] (got {})", params.ambient));
+        return Err(format!(
+            "vcolor: ambient must be in [0, 1] (got {})",
+            params.ambient
+        ));
     }
     if !params.ao.is_finite() || !(0.0..=1.0).contains(&params.ao) {
         return Err(format!("vcolor: ao must be in [0, 1] (got {})", params.ao));

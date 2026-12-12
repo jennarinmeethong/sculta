@@ -68,7 +68,11 @@ fn gen_family_script(family_idx: usize, rng: &mut Rng) -> (&'static str, String)
             let sz = rng.f64(0.6, 3.0);
             let w = rng.f64(0.05, 0.22) * sx.min(sy).min(sz);
             let segs = rng.usize(1, 5);
-            let sel = if rng.usize(0, 2) == 0 { "vertical" } else { "all" };
+            let sel = if rng.usize(0, 2) == 0 {
+                "vertical"
+            } else {
+                "all"
+            };
             (
                 "beveled_box",
                 format!("m = box({sx:.3}, {sy:.3}, {sz:.3}) | bevel({sel}, {w:.3}, segs={segs})"),
@@ -217,7 +221,9 @@ fn gen_family_script(family_idx: usize, rng: &mut Rng) -> (&'static str, String)
                 let x1 = x0 + slot_w * rng.f64(0.45, 0.68);
                 let y0 = sy * rng.f64(0.18, 0.28);
                 let y1 = sy * rng.f64(0.70, 0.84);
-                holes.push(format!("[({x0:.3},{y0:.3}),({x1:.3},{y0:.3}),({x1:.3},{y1:.3}),({x0:.3},{y1:.3})]"));
+                holes.push(format!(
+                    "[({x0:.3},{y0:.3}),({x1:.3},{y0:.3}),({x1:.3},{y1:.3}),({x0:.3},{y1:.3})]"
+                ));
             }
             (
                 "extrude_holes",
@@ -276,7 +282,11 @@ fn gen_family_script(family_idx: usize, rng: &mut Rng) -> (&'static str, String)
             let arm = rng.f64(0.7, 1.4);
             let h = rng.f64(0.6, 2.2);
             let th = rng.f64(0.08, 0.22);
-            let open_top = if rng.usize(0, 2) == 0 { "true" } else { "false" };
+            let open_top = if rng.usize(0, 2) == 0 {
+                "true"
+            } else {
+                "false"
+            };
             (
                 "solidify_concave",
                 format!(
@@ -514,12 +524,21 @@ fn eval_split_oracle(spec: &SampleSpec) -> Vec<String> {
     // Collect concave split groups under two diverse policies (concave-aggressive & curved)
     let mut out = Vec::new();
     for &arm in &[2usize, 4usize] {
-        let groups = collect_split_oracle_groups(base_mesh, spec.angle_deg, spec.margin, UV_POLICY_ARMS[arm]);
+        let groups = collect_split_oracle_groups(
+            base_mesh,
+            spec.angle_deg,
+            spec.margin,
+            UV_POLICY_ARMS[arm],
+        );
         for (gi, g) in groups.into_iter().enumerate() {
             let mut items = Vec::with_capacity(g.candidates.len());
             for c in &g.candidates {
                 let fs: Vec<String> = c.feats.iter().map(|v| format!("{v:.5}")).collect();
-                items.push(format!("{{\"f\":[{}],\"g\":{:.5}}}", fs.join(","), c.exact_gain));
+                items.push(format!(
+                    "{{\"f\":[{}],\"g\":{:.5}}}",
+                    fs.join(","),
+                    c.exact_gain
+                ));
             }
             out.push(format!(
                 "{{\"id\":\"{}_a{}_g{}\",\"split\":\"{}\",\"family\":\"{}\",\"cands\":[{}]}}",
@@ -632,7 +651,11 @@ fn main() {
     eprintln!(
         "Generated {} {} records from {} meshes in {:.2}s -> {}",
         count,
-        if split_mode { "split-oracle group" } else { "policy-oracle" },
+        if split_mode {
+            "split-oracle group"
+        } else {
+            "policy-oracle"
+        },
         total,
         t_start.elapsed().as_secs_f64(),
         out_path
