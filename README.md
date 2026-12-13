@@ -137,7 +137,7 @@ const png = await renderPng(`flange = box(4, 2, 0.4) | cut(cyl(0.5, 1))`, 512);
 
 ## Where Sculta Runs (Edge, Cloud, Agent VMs & Air-Gapped Sandboxes)
 
-Because `wasm/sculta.wasm` is a **~1.5 MB zero-import WebAssembly module** (zero WASI, zero top-level `node:*` imports) and the static Linux builds are **~1.3 MB LTO `musl` binaries** (no GPU, ~6–14 MB RAM), Sculta runs almost anywhere:
+Because `wasm/sculta.wasm` is a **~1.5 MB zero-import WebAssembly module** (zero WASI, zero top-level `node:*` imports) and the static Linux builds are **~3.0 MB LTO `musl` binaries (~1.4 MB compressed release archives)** (no GPU, ~6–14 MB RAM), Sculta runs almost anywhere:
 
 | Environment | Providers / Runtimes | How to Run |
 |---|---|---|
