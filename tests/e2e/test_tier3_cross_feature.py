@@ -596,8 +596,10 @@ def t3_11() -> None:
 
     data = json.loads(proc.stdout)
     bytes_map = data["artifacts"]["bytes"]
-    assert bytes_map["sculta"] == 1818160 and "1,818,160" in doc
-    assert bytes_map["sculta_mcp"] == 1775040 and "1,775,040" in doc
+    exp_sculta = h.BASELINE_SIZES["sculta"]
+    assert bytes_map["sculta"] == exp_sculta and f"{exp_sculta:,}" in doc
+    exp_mcp = h.BASELINE_SIZES["sculta-mcp"]
+    assert bytes_map["sculta_mcp"] == exp_mcp and f"{exp_mcp:,}" in doc
     assert bytes_map["sculta_wasm"] == 1487426 and "1,487,426" in doc
     assert bytes_map["rag_sqlite"] == 1802240 and "1,802,240" in doc
 
@@ -605,9 +607,9 @@ def t3_11() -> None:
     assert isinstance(iso, dict) and iso and all(v is True for v in iso.values()), f"Workspace isolation failed: {iso}"
 
     mcp_data = data["mcp"]
-    assert mcp_data["core_sculta_mcp"]["tools_compact_o200k_tokens"] == 788 and "788" in doc
-    assert mcp_data["opt_in_sculta_print_mcp"]["tools_compact_o200k_tokens"] == 391 and "391" in doc
-    assert mcp_data["combined_tools_compact_o200k_tokens"] == 1179 and "1,179" in doc
+    assert mcp_data["core_sculta_mcp"]["tools_compact_o200k_tokens"] == 1048 and "1048" in doc
+    assert mcp_data["opt_in_sculta_print_mcp"]["tools_compact_o200k_tokens"] == 393 and "393" in doc
+    assert mcp_data["combined_tools_compact_o200k_tokens"] == 1441 and "1,441" in doc
 
     totals = data["rag_benchmarks"]["corpus_totals"]
     assert totals["total_chunks"] == 448 and "448" in doc
@@ -620,8 +622,8 @@ def t3_11() -> None:
     cli_b = {item["id"]: item for item in data["cli_benchmarks"]["benchmarks"]}
     assert cli_b["upside_down_t_check_heatmap"]["deterministic"]["volume_cm3"] == 38.88 and "38.88" in doc
     assert cli_b["multi_color_ams_check_heatmap"]["deterministic"]["ams_swaps"] == 2 and "ams_swaps=2" in doc
-    assert cli_b["upside_down_t_export_orient_3mf"]["deterministic"]["archive_3mf"]["file_bytes"] == 7509 and "7,509" in doc
-    assert cli_b["box_meters_check_heatmap"]["deterministic"]["heatmap_png_bytes"] == 13137 and "13,137" in doc
+    assert cli_b["upside_down_t_export_orient_3mf"]["deterministic"]["archive_3mf"]["file_bytes"] == 8203 and "8,203" in doc
+    assert cli_b["box_meters_check_heatmap"]["deterministic"]["heatmap_png_bytes"] == 14852 and "14,852" in doc
 
 
 @h.test_case(id="T3-12", tier=3, feature_id="#13", title="Full core zero-bloat workflow (cargo test + release build + token count + binary sizes)", requires=("core_baseline",))

@@ -1,6 +1,6 @@
 # Using Sculta with AI Agents
 
-Sculta is a ~1.7 MB native (~1.5 MB WASM) pure-Rust headless 3D polyhedral modeling engine built so any LLM or coding agent can create, inspect, and export watertight 3D models in milliseconds with minimal token overhead.
+Sculta is a ~1.8–4.0 MB native (Linux/Windows; ~1.5 MB WASM) pure-Rust headless 3D polyhedral modeling engine built so any LLM or coding agent can create, inspect, and export watertight 3D models in milliseconds with minimal token overhead.
 
 ---
 

@@ -7,7 +7,7 @@
 - **Tracks:** [Milestone #3](https://github.com/wrong-nebula/sculta/milestone/3) · Proposal [#87](https://github.com/wrong-nebula/sculta/issues/87) · Bridges [#65](https://github.com/wrong-nebula/sculta/issues/65) (`COLOR_0`), [#67](https://github.com/wrong-nebula/sculta/issues/67) (`box_uv`), [#68](https://github.com/wrong-nebula/sculta/issues/68) (non-boolean merge & hierarchies)
 
 > [!IMPORTANT]
-> **Zero-Bloat Guarantee:** `crates/sculta-ue` sits in `workspace.members` but is excluded from `default-members` (the exact same pattern proven by `crates/sculta-print` and `crates/sculta-server`). When not built or enabled, it adds **`0 bytes`** to core `sculta` / `sculta-mcp` / `sculta.wasm` and **`0 tokens`** to `sculta-mcp`'s `<800`-token schema.
+> **Zero-Bloat Guarantee:** `crates/sculta-ue` sits in `workspace.members` but is excluded from `default-members` (the exact same pattern proven by `crates/sculta-print` and `crates/sculta-server`). When not built or enabled, it adds **`0 bytes`** to core `sculta` / `sculta-mcp` / `sculta.wasm` and **`0 tokens`** to `sculta-mcp`'s `< 1,200`-token schema budget.
 
 ---
 

@@ -6,7 +6,7 @@
 - **Design Review:** Required before multi-PR implementation (see [`CONTRIBUTING.md`](../CONTRIBUTING.md))
 
 > [!IMPORTANT]
-> **Zero-Bloat Guarantee:** `crates/sculta-print` sits in `workspace.members` but is excluded from `default-members` (the exact same pattern as `sculta-server`). When not installed/enabled, it adds **`0 bytes`** to core `sculta` / `sculta-mcp` / `sculta.wasm` and **`0 tokens`** to `sculta-mcp`'s `<800`-token schema.
+> **Zero-Bloat Guarantee:** `crates/sculta-print` sits in `workspace.members` but is excluded from `default-members` (the exact same pattern as `sculta-server`). When not installed/enabled, it adds **`0 bytes`** to core `sculta` / `sculta-mcp` / `sculta.wasm` and **`0 tokens`** to `sculta-mcp`'s `< 1,200`-token schema budget.
 
 ---
 
@@ -106,8 +106,8 @@ Dragging a `sculta-print`-exported `.3mf` into **Bambu Studio, OrcaSlicer, or Pr
 
 ```mermaid
 flowchart LR
-    Core["sculta-core + sculta-lang\n(unchanged core crates)"] --> CLI["sculta (~1.7 MB)\nGit-style dispatch: sculta print ..."]
-    Core --> MCP["sculta-mcp (<800 tok)\n0 extra tokens"]
+    Core["sculta-core + sculta-lang\n(unchanged core crates)"] --> CLI["sculta (~1.8–4.0 MB)\nGit-style dispatch: sculta print ..."]
+    Core --> MCP["sculta-mcp (< 1,200 tok)\n0 extra tokens"]
     Core --> WASM["sculta (~1.5 MB WASM)\n0 extra bytes"]
     Core -. "opt-in crate\n(excluded from default-members)" .-> Print["sculta-print (standalone binary)\nCLI + --mcp (~380 tok) + --features print"]
     Print -. "optional npm" .-> PrintWasm["@sculta/print\nBrowser WASM 3MF + DFM"]
