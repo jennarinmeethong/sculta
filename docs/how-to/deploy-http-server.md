@@ -44,7 +44,7 @@ Expected response:
 
 ## Option B: Deploy the `FROM scratch` Docker image (AWS, Cloudflare, Cloud Run, Fly.io)
 
-The repository [`Dockerfile`](../../Dockerfile) builds static `musl` binaries (`sculta-server` and `sculta` using `--profile static-release`, pinned to the workspace MSRV toolchain `rust:1.82-alpine`) and copies them into `FROM scratch` (final image ~7.4 MB of static binaries — ~3.6 MB server + ~3.8 MB CLI — running as non-root UID `65534`) with `SCULTA_BIND=0.0.0.0:8080` and port `8080` exposed:
+The repository [`Dockerfile`](../../Dockerfile) builds static `musl` binaries (`sculta-server` and `sculta` using `--profile static-release`, pinned to the workspace MSRV toolchain `rust:1.82-alpine`) and copies them into `FROM scratch` (final image ~7.4 MB of static binaries — ~3.6 MB server + ~3.7 MB CLI — running as non-root UID `65534`) with `SCULTA_BIND=0.0.0.0:8080` and port `8080` exposed:
 
 ```bash
 docker build -t sculta-server:0.4.6 .
