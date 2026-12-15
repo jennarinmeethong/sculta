@@ -82,7 +82,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: astral-sh/setup-uv@v10
+      # setup-uv publishes no floating major tag; pin the exact release.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           # The OCCT suite runs via `uv run --with` and the repo tracks no Python
           # dependency manifests, so there is nothing to key a cache against.
