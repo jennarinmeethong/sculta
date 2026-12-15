@@ -91,3 +91,14 @@ jobs:
         run: cargo build --locked --release -p sculta-cli
       - name: Verify analytic B-Rep STEP exports with OpenCASCADE
         run: uv run --python 3.12 --with cadquery-ocp python bench/verify_occt_step.py --suite
+
+  docker-image:
+    name: Docker image build (self-hosted)
+    runs-on: [self-hosted, docker]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build FROM-scratch server image
+        run: docker build -t sculta-server:ci .
+      - name: Report image size
+        run: docker image inspect sculta-server:ci --format '{{.Size}}'
