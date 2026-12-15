@@ -58,6 +58,6 @@ User เลือกทำ deferred items ทั้งหมด ("ทำต่�
 
 ## Next
 - ✅ Push ครบแล้ว: batch เดิม `cd1d3c2` → `65743c3` (CI run 49079346872) และ follow-up CI `e361082` + `1e4ba50` (run 49579899416 เขียวทั้ง 7 job)
-- ⏳ **ขั้นต่อไป**: push 7 commits ที่ยัง local — `87f173f`, `ba6bd12`, `f091d71`, `ef83df9`, `08804a6`, `a5e1f1b`, `3f5a1d2` + commit รายงานนี้ แล้วตรวจ CI บน fork
+- ✅ Push ครบทุก commit แล้ว: `87f173f` → `d2c4b78` ไป origin/main; CI run 49619406674 (sha `d2c4b78`) เขียวทั้ง 7 job — ยืนยันด้วย `gh run view` แล้ว
 - ❌ ไม่เปิด PR ขึ้น upstream `wrong-nebula/sculta` — ตามคำสั่ง user (ไม่แตะ upstream)
 - เหลือ deferred เล็กน้อย: bump serde/serde_core/serde_derive ให้ cargo audit log สะอาดหมด (warning เท่านั้น ไม่ทำให้ job แดง; finding #5/#6 คลี่คลายแล้วตามข้างบน)
