@@ -29,11 +29,19 @@ FIXTURES_DIR = E2E_DIR / "fixtures"
 RESEARCH_DIR = REPO_ROOT / "research"
 CRATES_DIR = REPO_ROOT / "crates"
 
-BASELINE_SIZES = {
+# Exact release-binary byte pins are platform-specific (and drift with code changes);
+# the wasm blob is deterministic across platforms. Non-Windows falls back to Linux pins.
+_BASELINE_SIZES_LINUX = {
     "sculta": 1818160,
     "sculta-mcp": 1775040,
     "wasm": 1487426,
 }
+_BASELINE_SIZES_WINDOWS = {
+    "sculta": 4027392,
+    "sculta-mcp": 4057088,
+    "wasm": 1487426,
+}
+BASELINE_SIZES = _BASELINE_SIZES_WINDOWS if platform.system() == "Windows" else _BASELINE_SIZES_LINUX
 
 EXPECTED_PRINTER_VOLUMES_MM: dict[str, tuple[float, float, float]] = {
     "bambu_a1_mini": (180.0, 180.0, 180.0),
