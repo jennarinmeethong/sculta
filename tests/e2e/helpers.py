@@ -169,6 +169,22 @@ def cargo_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+def _resolve_exe(name: str) -> str | None:
+    """Absolute path for a bare executable name, or None if it cannot be found.
+
+    Windows CreateProcess does not search the child env block's PATH when the
+    application name has no directory part, so prepending to PATH in cargo_env()
+    alone is not enough. rustup's shim dir may hold cargo even when it is absent
+    from PATH (typical on Windows), so fall back to it here.
+    """
+    found = shutil.which(name)
+    if found:
+        return found
+    home = pathlib.Path(os.environ.get("CARGO_HOME") or str(pathlib.Path.home() / ".cargo"))
+    shim = home / "bin" / f"{name}{_exe_suffix()}"
+    return str(shim) if shim.is_file() else None
+
+
 def run_cmd(
     args: list[str],
     *,
@@ -177,8 +193,13 @@ def run_cmd(
     timeout: float = 60.0,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    argv = [str(a) for a in args]
+    if argv and os.sep not in argv[0]:
+        resolved = _resolve_exe(argv[0])
+        if resolved is not None:
+            argv[0] = resolved
     return subprocess.run(
-        [str(a) for a in args],
+        argv,
         cwd=str(cwd),
         input=stdin_text,
         text=True,
