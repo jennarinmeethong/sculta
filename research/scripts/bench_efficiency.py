@@ -41,9 +41,10 @@ if str(REPO_ROOT) not in sys.path:
 from research.rag import build_rag, query_rag  # noqa: E402
 
 TARGET_RELEASE = REPO_ROOT / "target" / "release"
-SCULTA_BIN = TARGET_RELEASE / "sculta"
-SCULTA_MCP_BIN = TARGET_RELEASE / "sculta-mcp"
-SCULTA_PRINT_BIN = TARGET_RELEASE / "sculta-print"
+_EXE_SUFFIX = ".exe" if sys.platform == "win32" else ""
+SCULTA_BIN = TARGET_RELEASE / f"sculta{_EXE_SUFFIX}"
+SCULTA_MCP_BIN = TARGET_RELEASE / f"sculta-mcp{_EXE_SUFFIX}"
+SCULTA_PRINT_BIN = TARGET_RELEASE / f"sculta-print{_EXE_SUFFIX}"
 WASM_BIN = REPO_ROOT / "wasm" / "sculta.wasm"
 RAG_DB_PATH = REPO_ROOT / "research" / "rag" / "sculta_print_kb.sqlite"
 CORPUS_DIR = REPO_ROOT / "research" / "corpus"

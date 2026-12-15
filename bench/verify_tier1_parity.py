@@ -18,8 +18,9 @@ import tiktoken
 import trimesh
 
 ROOT = Path(__file__).resolve().parent.parent
-SCULTA = str(ROOT / "target" / "release" / "sculta")
-SCULTA_MCP = str(ROOT / "target" / "release" / "sculta-mcp")
+_EXE_SUFFIX = ".exe" if sys.platform == "win32" else ""
+SCULTA = str(ROOT / "target" / "release" / f"sculta{_EXE_SUFFIX}")
+SCULTA_MCP = str(ROOT / "target" / "release" / f"sculta-mcp{_EXE_SUFFIX}")
 BLENDER = os.environ.get("BLENDER_BIN", "/Applications/Blender.app/Contents/MacOS/Blender")
 ENC = tiktoken.get_encoding("o200k_base")
 
