@@ -428,12 +428,12 @@ def t4_08() -> None:
         hm1, hm2 = td_p / "hp1.png", td_p / "hp2.png"
         t0 = time.monotonic()
         _, r1 = h.run_sculta_print_json(
-            ["check", str(h.FIXTURES_DIR / "high_poly.sculta"), "--printer", "bambu_x1c", "--heatmap", str(hm1)],
+            ["check", str(h.FIXTURES_DIR / "high_poly.sculta"), "--printer", "bambu_x1c", "--heatmap", str(hm1), "--include-faces"],
             allow_nonzero=True,
         )
         elapsed_ms = (time.monotonic() - t0) * 1000.0
         _, r2 = h.run_sculta_print_json(
-            ["check", str(h.FIXTURES_DIR / "high_poly.sculta"), "--printer", "bambu_x1c", "--heatmap", str(hm2)],
+            ["check", str(h.FIXTURES_DIR / "high_poly.sculta"), "--printer", "bambu_x1c", "--heatmap", str(hm2), "--include-faces"],
             allow_nonzero=True,
         )
         assert elapsed_ms < 5000.0, f"High-poly audit too slow: {elapsed_ms:.1f} ms"

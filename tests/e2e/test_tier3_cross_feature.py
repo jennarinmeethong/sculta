@@ -731,7 +731,7 @@ def t3_16() -> None:
         td_p = pathlib.Path(td)
         hm = td_p / "bridge_hm.png"
         proc, rep = h.run_sculta_print_json(
-            ["check", str(h.FIXTURES_DIR / "unsupported_ceiling.sculta"), "--printer", "bambu_a1_mini", "--heatmap", str(hm)],
+            ["check", str(h.FIXTURES_DIR / "unsupported_ceiling.sculta"), "--printer", "bambu_a1_mini", "--heatmap", str(hm), "--include-faces"],
             allow_nonzero=True,
         )
         assert proc.returncode == 3 and rep.get("printable") is False
@@ -741,7 +741,7 @@ def t3_16() -> None:
         assert info["width"] == info["height"] >= 128 and info["distinct_colors_sampled"] >= 3
 
         bvc_proc, bvc_rep = h.run_sculta_print_json(
-            ["check", str(h.FIXTURES_DIR / "bridge_vs_cantilever.sculta"), "--printer", "bambu_a1_mini", "--material", "PLA"],
+            ["check", str(h.FIXTURES_DIR / "bridge_vs_cantilever.sculta"), "--printer", "bambu_a1_mini", "--material", "PLA", "--include-faces"],
             allow_nonzero=True,
         )
         assert bvc_proc.returncode == 3 and bvc_rep.get("printable") is False
@@ -765,7 +765,7 @@ def t3_16() -> None:
 
         fail_hm = td_p / "fail_visible_hm.png"
         fail_proc, fail_rep = h.run_sculta_print_json(
-            ["check", str(h.FIXTURES_DIR / "functional_bracket.sculta"), "--printer", "bambu_x1c", "--heatmap", str(fail_hm)],
+            ["check", str(h.FIXTURES_DIR / "functional_bracket.sculta"), "--printer", "bambu_x1c", "--heatmap", str(fail_hm), "--include-faces"],
             allow_nonzero=True,
         )
         assert fail_proc.returncode == 3 and fail_rep.get("printable") is False
