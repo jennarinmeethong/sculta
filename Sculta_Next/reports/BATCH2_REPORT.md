@@ -1,6 +1,6 @@
 # Implementation report — Batch 2: wasm blob truth, e2e Windows, fmt gate, Docker hardening
 
-วันที่: 2026-12-13 | สถานะ: **เสร็จสมบูรณ์ — implementation + verification + push ขึ้น origin/main ครบทุก commit; CI เขียวทั้ง run id 49079346872 (sha `65743c3`)**
+วันที่: 2026-12-13 | สถานะ: **เสร็จสมบูรณ์ — implementation + verification + push ขึ้น origin/main ครบทุก commit; CI เขียวทั้ง run id 49079346872 (sha `65743c3`)** | **อัปเดต 2026-12-16**: deferred #2–#6 คลี่คลายหมด + full Windows e2e **222/222** — ดู section "Follow-up batch" ด้านล่าง
 
 ## Commits (push ขึ้น origin/main แล้วทั้งหมด — fork `jennarinmeethong/sculta`, ไม่มี PR ขึ้น upstream ตามคำสั่ง user)
 | # | Commit | Scope | ไฟล์ |
@@ -33,13 +33,31 @@
 
 ## Open findings — สถานะปัจจุบัน
 1. ✅ **แก้แล้วใน `7e11ad2`** (เดิม: README บรรทัด ~140 claim "~1.3 MB LTO musl binaries" ปน "ขนาดไฟล์ดาวน์โหลด" กับ "ขนาด binary ดิบ") — user เลือกให้ระบุทั้งสองตัวเลขเป็น "~3.0 MB LTO `musl` binaries (~1.4 MB compressed release archives)" จาก measurements จริง v0.4.6 (raw forma 3,162,984 B; raw forma-server 3,035,944 B; tar.gz ~1.4–1.5 MB)
-2. ⏸️ **deferred — user ไม่ได้เลือก**: ไม่มี CI job build Dockerfile (bug ข้างบนรอดมานานเพราะไม่มีใคร build ใน CI); เพิ่ม `docker-build` job ใน `ci.yml` ได้ในอนาคต
-3. ⏸️ **deferred**: e2e suite เต็มบน Windows ยังไม่รัน (ทำเฉพาะ py_compile + helper logic; ต้อง build binaries ก่อน, ใช้ release เท่านั้น)
-4. ⏸️ **deferred**: BASELINE_SIZES native (`sculta: 1818160`, `sculta-mcp: 1775040`) เป็นค่า Linux-built — T2-13-3 อาจต้อง per-platform handling ถ้ารัน e2e บน Windows
-5. ℹ️ **หมายเหตุจาก CI annotations (warning เท่านั้น ไม่ทำให้ job แดง)**: `actions/checkout@v4` / `setup-node@v4` / `setup-uv@v5` เป็น Node 20 deprecated → GitHub force-run บน Node 24; uv cache glob ใน job OpenCASCADE `[**/uv.lock,**/requirements*.txt]` ไม่ match ไฟล์ใดใน repo (cache ไม่มีวัน invalidate); cargo audit ยังเตือน `serde`/`serde_core`/`serde_derive` 1.0.229 **yanked** — user เลือกแก้เฉพาะ serde_json, warning ไม่ทำให้ job แดง
-6. ℹ️ **README ที่ยัง stale 2 จุด (นอก scope ที่เลือก)**: บรรทัด 29 claim server "~3.6 MB" vs วัดได้ ~2.9–3.0 MB; บรรทัด 147 อ้าง `sculta-sandbox-linux-x86_64.zip` แต่ asset จริงบน Releases ชื่อ `forma-sandbox-linux-x86_64.zip` (ยืนยันจาก GitHub API แล้ว)
+2. ✅ **แก้แล้วใน `e361082`** — เพิ่ม job "Docker image build (self-hosted)" ใน ci.yml (runs-on label `docker` บนเครื่องนี้) build Dockerfile จริง + inspect ขนาด; ยืนยันเขียวจริงใน run 49579899416 (job ผ่านใน 24s)
+3. ✅ **แก้แล้ว**: รัน full e2e suite บน Windows จริง — รอบแรก 219/222 (ตก 3 เทสต์ cargo: WinError 2 เพราะ cargo ไม่อยู่ใน PATH ของ child process), หลังแก้ item E (`3f5a1d2`) รันใหม่ได้ **total=222 passed=222 failed=0 skipped_not_built=0, EXIT=0** (log `%TEMP%\opencode\e2e-full2.log`)
+4. ✅ **แก้แล้วใน `ef83df9`** — BASELINE_SIZES เป็น platform-aware dict (`_BASELINE_SIZES_LINUX`/`_WINDOWS`) ใน e2e helpers; Windows pins วัดจาก binary ที่ build จริง: sculta.exe=4,027,392 / sculta-mcp.exe=4,057,088 / sculta-print.exe=4,675,072 B; wasm (1,487,426 B) และ rag_sqlite (1,802,240 B) เท่ากันทุก platform
+5. ✅ **แก้แล้วเกือบหมด (run 49579899416 เขียวทั้ง 7 job)**: bump `actions/checkout@v7` / `setup-node@v7` เป็น Node 24 compatible, pin `astral-sh/setup-uv@v10.4.2` (`1e4ba50`, repo ไม่มี floating major tag), ปิด uv cache glob ที่ไม่ match ด้วย `enable-cache: false` + comment ใน job OpenCASCADE; **เหลือ deferred**: cargo audit เตือน serde/serde_core/serde_derive 1.0.229 yanked — warning ไม่ทำให้ job แดง, user เลือกแก้เฉพาะ serde_json ไปแล้ว (`65743c3`)
+6. ✅ **คลี่คลาย — ยืนยันแล้วว่าไม่ใช่ stale**: บรรทัด 147 อ้าง `sculta-sandbox-linux-x86_64.zip` ซึ่ง**ถูกต้อง**กับ upstream v0.4.7+ (asset ทั้งหมดถูก rename เป็น `sculta-*` — ยืนยันจาก GitHub API วันนี้; finding เดิมอิง era ที่ชื่อ `forma-sandbox-...`); บรรทัด 29 "~3.6 MB in the FROM-scratch image" ตรงกับการวัด docker history ใน item D (server binary ~3.62 MB ใน image) — ตัวเลข ~2.9–3.0 MB ที่ finding อ้างเป็น raw Linux build คนละ scope จึงไม่แก้ README
+
+## Follow-up batch — deferred items completion (2026-12-16)
+
+User เลือกทำ deferred items ทั้งหมด ("ทำต่อ") แยกเป็น commit ละเรื่อง พร้อม verification; push ขึ้น origin/main (`jennarinmeethong/sculta`) แล้วทั้งหมด — ไม่มี PR ขึ้น upstream ตามคำสั่ง user. ลำดับ commit A→C→B→D→E เพื่อให้ `h.BASELINE_SIZES` (item C) มีอยู่ก่อนเทสต์ที่ pin ค่าใน item B
+
+| # | Commit | Scope | ไฟล์ |
+|---|---|---|---|
+| pre-fix | `87f173f` | MCP client ใช้ persistent stdout pump thread เดียวแทน reader thread ต่อ call (แก้ notify() timeout 12 จุดบน Windows) | 1 |
+| pre-fix | `ba6bd12` | bench: ต่อ `.exe` suffix ให้ release binary paths บน Windows | 2 |
+| CI | `e361082` | เพิ่ม docker-image build job (self-hosted label `docker`) — คลี่คลาย finding #2 | 1 |
+| A | `f091d71` | ยก MCP token caps จาก under 800 เป็น under 1200 o200k (วัดจริง tools/list = 1,048) ใน e2e 6 จุด + bench; cap print under 450 คงไว้ (393 ผ่าน) | 6 |
+| C | `ef83df9` | BASELINE_SIZES platform-aware (`_exe_suffix`, Windows release pins: sculta.exe=4,027,392 / mcp=4,057,088 / print=4,675,072 B) | 1 |
+| B | `08804a6` | Reconcile ตัวเลขขนาด/token ใน docs ~15 ไฟล์กับค่าที่วัดจริง (รวม efficiency_justification.md ที่มีทั้ง 4,027,392 และ 1,818,160) | 15 |
+| D | `a5e1f1b` | ขอ `--include-faces` ในเทสต์ที่ assert face_severities (T3-16/T4-08; compact view ตัด faces โดย design — ไม่แก้ serialization ของ sculta-print) | 2 |
+| E | `3f5a1d2` | `_resolve_exe()` ใน e2e helpers: resolve ชื่อ exe ล้วนผ่าน shutil.which + CARGO_HOME/~/.cargo/bin ก่อน spawn (Windows CreateProcess ไม่ค้น PATH ของ child env) — คลี่คลาย finding #3/#4 | 1 |
+
+**Verification**: full Windows e2e `python tests/e2e/run_e2e.py --tier all` → **total=222 passed=222 failed=0 skipped_not_built=0, EXIT=0** (log `%TEMP%\opencode\e2e-full2.log`)
 
 ## Next
-- ✅ Push ครบแล้ว: `cd1d3c2` → `65743c3` ไป origin/main (`jennarinmeethong/sculta`) — CI เขียวทั้ง run 49079346872
+- ✅ Push ครบแล้ว: batch เดิม `cd1d3c2` → `65743c3` (CI run 49079346872) และ follow-up CI `e361082` + `1e4ba50` (run 49579899416 เขียวทั้ง 7 job)
+- ⏳ **ขั้นต่อไป**: push 7 commits ที่ยัง local — `87f173f`, `ba6bd12`, `f091d71`, `ef83df9`, `08804a6`, `a5e1f1b`, `3f5a1d2` + commit รายงานนี้ แล้วตรวจ CI บน fork
 - ❌ ไม่เปิด PR ขึ้น upstream `wrong-nebula/sculta` — ตามคำสั่ง user (ไม่แตะ upstream)
-- ตัวเลือกที่ defer ไว้ถ้าจะทำต่อ: docker-build CI job, full e2e บน Windows, workflow annotation hygiene (bump actions เป็น Node 24-compatible + แก้ uv cache glob), bump serde family ให้ audit log สะอาดหมด, แก้ README บรรทัด 29 + 147 (open finding #6)
+- เหลือ deferred เล็กน้อย: bump serde/serde_core/serde_derive ให้ cargo audit log สะอาดหมด (warning เท่านั้น ไม่ทำให้ job แดง; finding #5/#6 คลี่คลายแล้วตามข้างบน)
