@@ -8,6 +8,7 @@ import math
 import os
 import platform
 import pathlib
+import queue
 import re
 import select
 import shutil
@@ -394,6 +395,10 @@ class McpClient:
         self.timeout = timeout
         self.proc: subprocess.Popen[str] | None = None
         self._next_id = 1
+        # Windows stdout pump: one persistent reader thread feeding a queue.
+        # Per-call reader threads would orphan on notify() timeouts (the server
+        # emits nothing for notifications) and then steal the next response line.
+        self._stdout_lines: "queue.Queue[str | None]" = queue.Queue()
 
     def __enter__(self) -> "McpClient":
         self.proc = subprocess.Popen(
@@ -406,7 +411,22 @@ class McpClient:
             bufsize=1,
             env=cargo_env(),
         )
+        if os.name == "nt":
+            threading.Thread(target=self._pump_stdout, daemon=True).start()
         return self
+
+    def _pump_stdout(self) -> None:
+        assert self.proc and self.proc.stdout
+        try:
+            while True:
+                line = self.proc.stdout.readline()
+                if line == "":
+                    break
+                self._stdout_lines.put(line)
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._stdout_lines.put(None)  # EOF sentinel
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         if self.proc is not None:
@@ -425,37 +445,21 @@ class McpClient:
         assert self.proc and self.proc.stdout
         wait = self.timeout if timeout is None else timeout
         if os.name == "nt":
-            # select.select() only accepts sockets on Windows; pipe handles are rejected.
-            return self._read_line_threaded(wait)
+            # select.select() only accepts sockets on Windows; the persistent
+            # pump thread feeds a queue instead. Timed-out gets simply leave the
+            # line queued for the next reader -- nothing is ever discarded.
+            try:
+                line = self._stdout_lines.get(timeout=wait)
+            except queue.Empty:
+                return None
+            if line is None:  # EOF sentinel from the pump thread
+                return None
+            return line.rstrip("\r\n")
         fd = self.proc.stdout.fileno()
         ready, _, _ = select.select([fd], [], [], wait)
         if not ready:
             return None
         line = self.proc.stdout.readline()
-        if line == "":
-            return None
-        return line.rstrip("\r\n")
-
-    def _read_line_threaded(self, wait: float) -> str | None:
-        # Windows fallback: blocking readline in a daemon thread. On timeout the
-        # thread stays blocked until the child process writes again; that one line
-        # is then consumed by the orphaned reader and discarded (acceptable for
-        # test clients, where timeouts are rare).
-        lines: list[str] = []
-
-        def _reader() -> None:
-            assert self.proc and self.proc.stdout
-            try:
-                lines.append(self.proc.stdout.readline())
-            except (OSError, ValueError):
-                pass
-
-        reader = threading.Thread(target=_reader, daemon=True)
-        reader.start()
-        reader.join(wait)
-        if reader.is_alive():
-            return None
-        line = lines[0] if lines else ""
         if line == "":
             return None
         return line.rstrip("\r\n")
