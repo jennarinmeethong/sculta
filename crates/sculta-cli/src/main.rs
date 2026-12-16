@@ -1,14 +1,14 @@
 //! sculta: Unix-composable headless 3D modeling CLI for AI agents.
 //!
 //! Usage:
-//!   sculta eval [--dialect pipe|compact] [--unit m|cm|mm|um|in|ft] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--json] [--scene] [--pivot origin|center|base] [--smooth DEG] [--out FILE] [--render PNG] [--draw SVG] [file|-]
+//!   sculta eval [--dialect pipe|compact] [--unit m|cm|mm|um|in|ft] [--strict|--no-strict] [--repair N] [--no-fs] [--allow-import-dir DIR] [--json] [--scene] [--pivot origin|center|base] [--smooth DEG] [--out FILE] [--render PNG] [--draw SVG] [file|-]
 //!   sculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]
 //!   sculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]
 //!   sculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>
 //!   sculta spec [--dialect pipe|compact] [--topic TOPIC] [--gbnf]
 //!   sculta version | --version | -V
 
-use sculta_core::{LintOptions, LintProfile, MeshInvariants, Scene, Unit};
+use sculta_core::{LintOptions, LintProfile, MeshInvariants, RepairOptions, Scene, Unit};
 use sculta_lang::{
     eval_script_typed, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF,
 };
@@ -38,7 +38,7 @@ fn print_help() {
         "sculta {VERSION} — pure-Rust headless 3D polyhedral modeling engine for AI agents\n\
          \n\
          USAGE:\n\
-           sculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\n\
+           sculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--repair N] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\n\
            sculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\n\
            sculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\n\
            sculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\n\
@@ -59,6 +59,7 @@ fn print_help() {
            --draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n\
            --unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n\
            --strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n\
+           --repair N            Bounded weld-repair ladder under --strict: heal seam cracks instead of rolling back\n\
            --critique            Run deterministic craftsmanship lint & assembly contact checks\n\
            --contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n\
            --report-disjoint     Also list DISJOINT pairs in the contact graph\n\
@@ -268,6 +269,7 @@ fn main() {
     let mut unit: Option<Unit> = None;
     let mut export_settings = sculta_core::ExportSettings::default();
     let mut strict = true;
+    let mut repair_iters: Option<usize> = None;
     let mut allow_fs_import = true;
     let mut fs_import_root: Option<PathBuf> = None;
     let mut critique = is_lint_cmd;
@@ -383,6 +385,20 @@ fn main() {
             "--no-strict" => {
                 strict = false;
                 i += 1;
+            }
+            "--repair" => {
+                if i + 1 >= args.len() {
+                    eprintln!("ERR: --repair requires an iteration budget");
+                    process::exit(2);
+                }
+                repair_iters = Some(args[i + 1].parse().unwrap_or_else(|_| {
+                    eprintln!(
+                        "ERR: invalid --repair '{}': expected non-negative integer",
+                        args[i + 1]
+                    );
+                    process::exit(2);
+                }));
+                i += 2;
             }
             "--no-fs" => {
                 allow_fs_import = false;
@@ -528,6 +544,11 @@ fn main() {
 
     let mut scene = Scene::new();
     scene.strict_manifold = strict;
+    if let Some(iters) = repair_iters {
+        scene.repair_on_invalid = Some(RepairOptions {
+            max_iterations: iters,
+        });
+    }
     scene.allow_fs_import = allow_fs_import;
     scene.fs_import_root = fs_import_root;
     // Script statements `pivot(...)` / `smooth(...)` override these command-line defaults.
