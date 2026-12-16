@@ -459,6 +459,54 @@ fn scene_revision_staleness_and_view_bytes_helpers() {
 }
 
 #[test]
+fn rollback_after_export_restores_geometry_with_byte_identical_reexport() {
+    let mut scene = Scene::new();
+    scene.add_box("a", 2.0, 1.0, 0.5, Vec3::ZERO).unwrap();
+    scene.checkpoint("v1");
+
+    // Export the checkpointed state and record it as fresh (no staleness reported)
+    let before = scene.export_scene_bytes("stl").unwrap();
+    assert!(!before.is_empty(), "STL export must not be empty");
+    scene.mark_exported();
+    assert!(!scene.is_stale_since_export());
+    assert_eq!(scene.sync_status(true), None);
+
+    // Exploratory edit that changes both the part list and geometry
+    scene
+        .add_box("b", 3.0, 3.0, 3.0, Vec3::new(5.0, 0.0, 0.0))
+        .unwrap();
+    assert!(scene.get_part("b").is_ok());
+
+    // Rollback restores the exact geometry but honestly flags the earlier export stale
+    scene.rollback("v1").unwrap();
+    assert!(
+        scene.get_part("b").is_err(),
+        "rollback must remove the exploratory part"
+    );
+    let inv = scene.get_invariants("a").unwrap();
+    assert!(inv.watertight && inv.consistent_winding);
+    assert!(
+        (inv.signed_volume - 1.0).abs() < 1e-9,
+        "volume must be restored exactly: {}",
+        inv.signed_volume
+    );
+    assert!(scene.is_stale_since_export());
+    let sync = scene
+        .sync_status(true)
+        .expect("stale export must be reported");
+    assert!(sync.contains("(stale)"), "{sync}");
+
+    // Deterministic round-trip: re-exporting the restored state reproduces identical bytes
+    let after = scene.export_scene_bytes("stl").unwrap();
+    assert_eq!(
+        after, before,
+        "rollback must restore byte-identical exportable geometry"
+    );
+    scene.mark_exported();
+    assert!(!scene.is_stale_since_export());
+}
+
+#[test]
 fn observations_keep_small_nonzero_volumes_visible() {
     let mut scene = Scene::new();
     let empty = scene.invariants_map();
