@@ -13,6 +13,7 @@ use crate::math::{Aabb, Vec3};
 use crate::mesh::PolyMesh;
 use crate::ops;
 use crate::primitives;
+use crate::repair::{fmt_defects, mesh_needs_repair, repair_mesh, RepairOptions, RepairReport};
 use crate::selector::{EdgeSelector, FaceSelector};
 use crate::units::Unit;
 use serde::{Deserialize, Serialize};
@@ -186,6 +187,11 @@ pub struct Scene {
     /// glTF export defaults (pivot, auto-smooth), set by `pivot(...)` / `smooth(...)` statements or CLI flags.
     pub export_settings: ExportSettings,
     pub strict_manifold: bool,
+    /// Opt-in bounded repair hook (module 04): when `Some` and a mesh has a weld-repairable
+    /// defect under strict validation, one bounded weld-ladder attempt runs before rejection.
+    /// Default `None` = zero behavior change; not snapshotted (matches the `strict_manifold`
+    /// convention — config survives rollback like other scene settings).
+    pub repair_on_invalid: Option<RepairOptions>,
     pub allow_fs_import: bool,
     pub fs_import_root: Option<std::path::PathBuf>,
     /// Additional allowed root directories for filesystem imports (e.g. repeatable MCP `--root`).
@@ -231,6 +237,7 @@ impl Scene {
             unit: Unit::default(),
             export_settings: ExportSettings::default(),
             strict_manifold: false,
+            repair_on_invalid: None,
             allow_fs_import: true,
             fs_import_root: None,
             fs_import_roots: None,
@@ -1203,6 +1210,31 @@ impl Scene {
             };
             inv = MeshInvariants::compute_known(&mesh, manifold_ok);
         }
+        // Opt-in bounded repair hook (module 04): heal weld-repairable defects BEFORE strict
+        // validation can reject them. Only fires in strict mode on the weldable defect classes;
+        // a rung commits only on strict improvement of the defect signature, and mesh
+        // certificates are recomputed on the healed geometry so stale bits never survive.
+        if self.strict_manifold && self.repair_on_invalid.is_some() {
+            let opts = self
+                .repair_on_invalid
+                .clone()
+                .expect("checked by is_some above");
+            if mesh_needs_repair(&inv) {
+                let outcome = repair_mesh(&mesh, &inv, opts.max_iterations);
+                if let Some(healed) = outcome.mesh {
+                    let after = outcome.after.expect("a committed rung strictly improved");
+                    self.push_warning(format!(
+                        "repair: '{name}' healed before strict check (defects {} -> {})",
+                        fmt_defects(outcome.before),
+                        fmt_defects(after)
+                    ));
+                    mesh = healed;
+                    certs_stamped = false;
+                    (si_ok, manifold_ok) = mesh.certificates();
+                    inv = MeshInvariants::compute_known(&mesh, manifold_ok);
+                }
+            }
+        }
         let (final_certs, (cached_overlap, cached_self_ix)) = if self.strict_manifold {
             let checks = Self::validate_strict_solid(&name, "result", &mesh, &inv, si_ok)?;
             // Later booleans on this part then only re-check the faces they create, and later
@@ -1242,6 +1274,88 @@ impl Scene {
         self.parts.insert(name, entry);
         self.revision += 1;
         Ok(inv)
+    }
+
+    /// Sweep every part through the weld-only bounded repair ladder (module 04).
+    /// Deterministic BTreeMap order; each rung commits only on strict improvement of the
+    /// defect signature, so unrepairable parts keep their geometry byte-for-byte and no
+    /// history entry is pushed either way (rollback semantics). Healthy and semantic-defect
+    /// parts are skipped silently. `max_iterations = 0` is a hard no-op with an empty report;
+    /// the budget is consumed across the whole sweep. Commits bump the revision so prior
+    /// renders/exports go stale, matching every other geometry mutator.
+    pub fn bounded_repair(&mut self, opts: &RepairOptions) -> RepairReport {
+        let mut report = RepairReport::default();
+        if opts.max_iterations == 0 {
+            return report;
+        }
+        // Snapshot names first so the sweep can mutate `parts` while iterating.
+        let names: Vec<String> = self.parts.keys().cloned().collect();
+        let mut budget = opts.max_iterations;
+        let mut healed_count = 0usize;
+        for name in &names {
+            let Some(part) = self.parts.get(name) else {
+                continue;
+            };
+            if !mesh_needs_repair(&part.inv) {
+                continue; // healthy parts are skipped silently and never reported
+            }
+            if budget == 0 {
+                report.failed.insert(
+                    name.clone(),
+                    "iteration budget exhausted before attempt".to_string(),
+                );
+                continue;
+            }
+            let mesh = Arc::clone(&part.mesh);
+            let inv = part.inv.clone();
+            let outcome = repair_mesh(&mesh, &inv, budget);
+            budget = budget.saturating_sub(outcome.iterations_used);
+            match outcome.mesh {
+                Some(healed) => {
+                    let after = outcome.after.expect("a committed rung strictly improved");
+                    healed_count += 1;
+                    report.repaired.insert(
+                        name.clone(),
+                        format!(
+                            "weld ladder healed defects {} -> {}",
+                            fmt_defects(outcome.before),
+                            fmt_defects(after)
+                        ),
+                    );
+                    self.push_warning(format!(
+                        "repair: '{name}' healed by weld ladder (defects {} -> {})",
+                        fmt_defects(outcome.before),
+                        fmt_defects(after)
+                    ));
+                    let healed_inv = MeshInvariants::compute(&healed);
+                    // Rebuilt honestly: fingerprint-based certificate bits never match the
+                    // post-weld geometry, and cached overlap/features are stale after a weld.
+                    self.parts.insert(
+                        name.clone(),
+                        Arc::new(CachedPart::new(
+                            Arc::new(healed),
+                            healed_inv,
+                            (false, false),
+                            None,
+                            None,
+                        )),
+                    );
+                }
+                None => {
+                    report.failed.insert(
+                        name.clone(),
+                        format!(
+                            "no weld step improved defects {}",
+                            fmt_defects(outcome.before)
+                        ),
+                    );
+                }
+            }
+        }
+        if healed_count > 0 {
+            self.revision += 1;
+        }
+        report
     }
 
     /// Record that `name` was consumed as a boolean or in-place refinement operand of another part.
@@ -1364,6 +1478,26 @@ impl Scene {
         if inv.boundary_edges == 0 && inv.signed_volume < 0.0 {
             proto.flip_winding();
             inv = MeshInvariants::compute(&proto);
+        }
+        // Opt-in bounded repair hook (module 04) — same contract as `set_part_certified`.
+        if self.strict_manifold && self.repair_on_invalid.is_some() {
+            let opts = self
+                .repair_on_invalid
+                .clone()
+                .expect("checked by is_some above");
+            if mesh_needs_repair(&inv) {
+                let outcome = repair_mesh(&proto, &inv, opts.max_iterations);
+                if let Some(healed) = outcome.mesh {
+                    let after = outcome.after.expect("a committed rung strictly improved");
+                    self.push_warning(format!(
+                        "repair: instance prototype '{name}' healed before strict check (defects {} -> {})",
+                        fmt_defects(outcome.before),
+                        fmt_defects(after)
+                    ));
+                    proto = healed;
+                    inv = MeshInvariants::compute(&proto);
+                }
+            }
         }
         if self.strict_manifold {
             let _ = Self::validate_strict_solid(&name, "instance prototype", &proto, &inv, false)?;

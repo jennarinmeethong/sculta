@@ -30,6 +30,7 @@ pub mod ops;
 pub mod primitives;
 pub mod remesh;
 pub mod render;
+pub mod repair;
 pub mod scene;
 pub mod selector;
 pub(crate) mod simd;
@@ -46,6 +47,7 @@ pub use invariants::{
     LintFinding, LintOptions, LintProfile, LintReport, LintSeverity, MeshInvariants,
 };
 pub use mesh::{Face, LineageId, Material, Pivot, PolyMesh, Tag};
+pub use repair::{RepairOptions, RepairReport};
 pub use scene::{Observation, Scene, SceneError};
 pub use selector::{EdgeSelector, FaceSelector};
 pub use spatial::{ClearanceReport, ContactKind, PartContact, SectionReport};
