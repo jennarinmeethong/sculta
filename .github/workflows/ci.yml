@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
@@ -28,12 +28,43 @@ jobs:
           -p sculta-core -p sculta-lang -p sculta-cli -p sculta-mcp -p sculta-server -p sculta-print -p sculta-cad
           -- --skip test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans
 
+  coverage:
+    name: Coverage gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: true
+      - name: Install cargo-llvm-cov
+        run: cargo install --locked cargo-llvm-cov
+      # Scope: core + lang + cli (sculta-mcp is a thin wrapper over the core).
+      # Skips mirror rust-tests: stack-heavy fuzz tests overflow under instrumented
+      # debug builds, and overlap_check's timing limit is only meaningful in release.
+      # Floor 80 is provisional until the first CI measurement lands; tighten after.
+      - name: Measure line coverage (fail-under-lines 80)
+        run: >
+          cargo llvm-cov --locked
+          -p sculta-core -p sculta-lang -p sculta-cli
+          --lcov --summary-only --fail-under-lines 80
+          -- --skip test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans
+             --skip overlap_check_is_near_linear_on_thousands_of_shells
+             --skip test_seeded_extreme_argument_chains_end_valid_or_in_a_clean_error
+      - name: Upload lcov report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-lcov
+          path: lcov.info
+
   rust-fmt:
     name: Rust formatting gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt
       - name: Check formatting (cargo fmt --all --check)
@@ -47,7 +78,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
@@ -80,7 +111,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@v2
       # setup-uv publishes no floating major tag; pin the exact release.
       - uses: astral-sh/setup-uv@v10.4.2
