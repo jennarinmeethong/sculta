@@ -46,12 +46,13 @@ jobs:
       # instrumented debug builds; the rest pass on Linux (run 50127432477 proved it).
       # Keep every continuation line at the base indent: in a `>` folded scalar,
       # deeper-indented lines keep their newlines and bash sees them as new commands.
-      # Floor 80 is provisional until the summary lands in CI logs; tighten after.
-      - name: Measure line coverage (fail-under-lines 80)
+      # Floor 85 set from run 50149010835's lcov artifact: lines 29,680/34,065 =
+      # 87.13% (core 89.28%, lang 74.37%, cli 62.40%). ~2 pts headroom for variance.
+      - name: Measure line coverage (fail-under-lines 85)
         run: >
           cargo llvm-cov --locked
           -p sculta-core -p sculta-lang -p sculta-cli
-          --lcov --output-path lcov.info --summary-only --fail-under-lines 80
+          --lcov --output-path lcov.info --summary-only --fail-under-lines 85
           -- --skip test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans
       - name: Upload lcov report
         uses: actions/upload-artifact@v4
