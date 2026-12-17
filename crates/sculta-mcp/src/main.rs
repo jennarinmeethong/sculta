@@ -92,6 +92,7 @@ fn tools_schema() -> Value {
                 "properties": {
                     "code": { "type": "string" },
                     "strict": { "type": "boolean" },
+                    "repair": { "type": "integer", "description": "Weld-repair iterations under strict (heals seam cracks instead of rollback)." },
                     "out": { "type": "array", "items": { "type": "string" }, "description": "Export/render paths (.png returns inline)." },
                     "part": { "type": "string" },
                     "scene": { "type": "boolean", "description": "All parts." },
@@ -395,6 +396,14 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
             let out_paths = collect_eval_out_paths(args)?;
             check_out_paths(&out_paths)?;
             scene.strict_manifold = args.get("strict").and_then(|v| v.as_bool()).unwrap_or(true);
+            // Per-call repair budget, same re-defaulting convention as strict: absent means off.
+            if let Some(n) = args.get("repair").and_then(|v| v.as_u64()) {
+                scene.repair_on_invalid = Some(sculta_core::RepairOptions {
+                    max_iterations: n as usize,
+                });
+            } else {
+                scene.repair_on_invalid = None;
+            }
             let obs = eval_script(scene, Dialect::Pipe, code).map_err(|e| format!("ERR: {e}"))?;
             let mut lines = vec![obs.text];
             if let Some(crit) = scene
