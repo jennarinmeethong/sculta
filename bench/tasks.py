@@ -444,6 +444,31 @@ base = make_obj("chess_pawn", bm)
 
 TASK_BY_ID: Dict[str, TaskSpec] = {t.id: t for t in TASKS}
 
+# Dev / held-out split per Sculta_Next/BENCHMARK.md ("Separate training/dev and
+# held-out tasks"). The dev set is exactly eval_matrix.py's SUITE_6 — the six
+# tasks every recent matrix evaluation ran on, so all prompt iteration and
+# tuning history lives there. The held-out set (two tasks per category) is
+# reserved for final honest reporting: never tune prompts or fixtures against it.
+# Caveat: ORIG_4_MODELS in eval_matrix.py predate this split and were run on all
+# 12 tasks; reports must disclose that, and future tuning must stay off the six.
+HELD_OUT_IDS = (
+    "l_bracket",      # boolean
+    "slotted_block",  # boolean
+    "stepped_shaft",  # assembly
+    "table_frame",    # assembly
+    "arched_bridge",  # subdiv
+    "chess_pawn",     # subdiv
+)
+
+
+def tasks_by_split(split: str) -> List[TaskSpec]:
+    """Return the 'dev' or 'held-out' subset of TASKS (two per category each)."""
+    if split == "dev":
+        return [t for t in TASKS if t.id not in HELD_OUT_IDS]
+    if split == "held-out":
+        return [t for t in TASKS if t.id in HELD_OUT_IDS]
+    raise ValueError(f"unknown split {split!r}; expected 'dev' or 'held-out'")
+
 
 def generate_reference_meshes() -> None:
     REF_DIR.mkdir(parents=True, exist_ok=True)

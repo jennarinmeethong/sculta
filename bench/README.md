@@ -23,6 +23,15 @@ Independent geometric verification, LLM benchmark harnesses, and archived evalua
 
 Run scripts directly from the repository root (e.g. `python3 bench/gate_verify.py`).
 
+## Dev / Held-Out Task Split
+
+Per [`Sculta_Next/BENCHMARK.md`](../Sculta_Next/BENCHMARK.md) ("Separate training/dev and held-out tasks"), the 12 canonical tasks in `tasks.py` are split (`HELD_OUT_IDS`, `tasks_by_split()`):
+
+- **Dev (6):** `flange_plate`, `pipe_tee`, `beveled_enclosure`, `hex_nut`, `subdiv_mug`, `pedestal_bowl` — exactly `eval_matrix.py`'s `SUITE_6`, the set every recent matrix evaluation ran on. All prompt iteration and tuning history lives here.
+- **Held-out (6):** `l_bracket`, `slotted_block`, `stepped_shaft`, `table_frame`, `arched_bridge`, `chess_pawn` — two per category (`boolean`/`assembly`/`subdiv`). Reserved for final honest reporting; never tune prompts or fixtures against these six.
+
+Caveat: the original four models in `eval_matrix.py` predate this split and were run on all 12 tasks; reports must disclose that, and future tuning must stay off the held-out six.
+
 ## CSG Booleans: Before / After
 
 Localized booleans, the exact (constrained-triangulation) split step, the incremental self-intersection and manifold certificates, and Delaunay re-triangulation of rebuilt planar regions (see [`docs/explanation/architecture.md`](../docs/explanation/architecture.md#localized-booleans-on-a-growing-part)), measured with `python3 bench/csg_bench.py --baseline <main build> --reps 7` on an 8-core Apple Silicon host; median wall time of `sculta eval --strict`. Raw numbers: [`results/csg_bench_localized.json`](results/csg_bench_localized.json).
