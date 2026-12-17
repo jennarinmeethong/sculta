@@ -600,16 +600,16 @@ def t3_11() -> None:
     assert bytes_map["sculta"] == exp_sculta and f"{exp_sculta:,}" in doc
     exp_mcp = h.BASELINE_SIZES["sculta-mcp"]
     assert bytes_map["sculta_mcp"] == exp_mcp and f"{exp_mcp:,}" in doc
-    assert bytes_map["sculta_wasm"] == 1487426 and "1,487,426" in doc
+    assert bytes_map["sculta_wasm"] == 1492307 and "1,492,307" in doc
     assert bytes_map["rag_sqlite"] == 1802240 and "1,802,240" in doc
 
     iso = data["artifacts"]["workspace_isolation"]
     assert isinstance(iso, dict) and iso and all(v is True for v in iso.values()), f"Workspace isolation failed: {iso}"
 
     mcp_data = data["mcp"]
-    assert mcp_data["core_sculta_mcp"]["tools_compact_o200k_tokens"] == 1048 and "1048" in doc
+    assert mcp_data["core_sculta_mcp"]["tools_compact_o200k_tokens"] == 1074 and "1074" in doc
     assert mcp_data["opt_in_sculta_print_mcp"]["tools_compact_o200k_tokens"] == 393 and "393" in doc
-    assert mcp_data["combined_tools_compact_o200k_tokens"] == 1441 and "1,441" in doc
+    assert mcp_data["combined_tools_compact_o200k_tokens"] == 1467 and "1,467" in doc
 
     totals = data["rag_benchmarks"]["corpus_totals"]
     assert totals["total_chunks"] == 448 and "448" in doc

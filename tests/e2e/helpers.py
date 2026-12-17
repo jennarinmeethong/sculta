@@ -32,14 +32,14 @@ CRATES_DIR = REPO_ROOT / "crates"
 # Exact release-binary byte pins are platform-specific (and drift with code changes);
 # the wasm blob is deterministic across platforms. Non-Windows falls back to Linux pins.
 _BASELINE_SIZES_LINUX = {
-    "sculta": 1818160,
-    "sculta-mcp": 1775040,
-    "wasm": 1487426,
+    "sculta": 3596472,
+    "sculta-mcp": 3601872,
+    "wasm": 1492307,
 }
 _BASELINE_SIZES_WINDOWS = {
-    "sculta": 4027392,
-    "sculta-mcp": 4057088,
-    "wasm": 1487426,
+    "sculta": 4042752,
+    "sculta-mcp": 4073984,
+    "wasm": 1492307,
 }
 BASELINE_SIZES = _BASELINE_SIZES_WINDOWS if platform.system() == "Windows" else _BASELINE_SIZES_LINUX
 

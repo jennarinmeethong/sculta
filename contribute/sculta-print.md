@@ -106,7 +106,7 @@ Dragging a `sculta-print`-exported `.3mf` into **Bambu Studio, OrcaSlicer, or Pr
 
 ```mermaid
 flowchart LR
-    Core["sculta-core + sculta-lang\n(unchanged core crates)"] --> CLI["sculta (~1.8–4.0 MB)\nGit-style dispatch: sculta print ..."]
+    Core["sculta-core + sculta-lang\n(unchanged core crates)"] --> CLI["sculta (~3.6–4.1 MB)\nGit-style dispatch: sculta print ..."]
     Core --> MCP["sculta-mcp (< 1,200 tok)\n0 extra tokens"]
     Core --> WASM["sculta (~1.5 MB WASM)\n0 extra bytes"]
     Core -. "opt-in crate\n(excluded from default-members)" .-> Print["sculta-print (standalone binary)\nCLI + --mcp (~380 tok) + --features print"]

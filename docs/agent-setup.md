@@ -1,6 +1,6 @@
 # Set up Sculta for the person you work with
 
-You are a coding agent with a shell, and the person is in this chat. Sculta is a pure-Rust (~1.8–4.0 MB native on Linux/Windows / ~1.5 MB WASM) headless 3D polyhedral modeling engine with strict watertightness verification, a minimal 4-tool MCP server (`~1,048` `o200k` tokens), and a zero-GPU studio preview renderer. Follow these steps in order, and run each **Check** before moving on.
+You are a coding agent with a shell, and the person is in this chat. Sculta is a pure-Rust (~3.6–4.1 MB native on Linux/Windows / ~1.5 MB WASM) headless 3D polyhedral modeling engine with strict watertightness verification, a minimal 4-tool MCP server (`~1,074` `o200k` tokens), and a zero-GPU studio preview renderer. Follow these steps in order, and run each **Check** before moving on.
 
 **Check you have all of it.** This file has six numbered steps, and its last line is `End of setup file.` If you see fewer steps or no such line, you were given a summary or a truncated copy. Do not start. Fetch the exact file with `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md` and read all of it.
 
@@ -19,7 +19,7 @@ You are a coding agent with a shell, and the person is in this chat. Sculta is a
 
 Ask these four questions together (some chat UIs cap multi-question prompts at four):
 
-1. **Install mode:** Zero-install npm WASM (`npx -y sculta-3d`, ~1.5 MB, works immediately with Node 18+) or native Rust release build (~1.8–4.0 MB binary on Linux/Windows, ~4 ms studio renders, supports local filesystem `load()` and `sculta inspect`)?
+1. **Install mode:** Zero-install npm WASM (`npx -y sculta-3d`, ~1.5 MB, works immediately with Node 18+) or native Rust release build (~3.6–4.1 MB binary on Linux/Windows, ~4 ms studio renders, supports local filesystem `load()` and `sculta inspect`)?
 2. **Integration:** MCP server (`sculta-mcp` / `sculta-mcp`), shell CLI (`sculta` / `sculta`), or both?
 3. **Client configuration** (if using MCP or Agent Skills): Which client should be configured — Claude Code, Cursor, Codex, Antigravity, or print the config snippet only without editing files?
 4. **Default model unit:** `mm` (recommended for 3D printing and mechanical CAD) or `m` (default for glTF / web / game engines)?
@@ -81,7 +81,7 @@ Prints `sculta <version>` and the `Sculta-Pipe` header.
 
 ## 4. Wire up the MCP server (if requested)
 
-Sculta's MCP server exposes **4 tools** (`eval`, `inspect`, `tx`, `export`) in ~1,048 `o200k` tokens.
+Sculta's MCP server exposes **4 tools** (`eval`, `inspect`, `tx`, `export`) in ~1,074 `o200k` tokens.
 
 Choose the command matching Step 3:
 - **Path A (npm WASM):** command `"npx"`, args `["-y", "-p", "sculta-3d", "sculta-mcp"]`

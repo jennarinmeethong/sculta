@@ -10,7 +10,7 @@ Pure frontier-LLM guesswork fails predictably on 3D printing workflows for two s
 1. **Text tokens cannot compute continuous 3D geometry or print physics.** Without a deterministic geometry kernel, an LLM estimating overhang angles, inward thin walls (`< 0.84 mm`), Z-slice floating islands, center-of-mass tipping stability, multi-part clearances, or valid Deflate `.3mf` ZIP binaries is performing mental simulation over coordinates—a task where even top reasoning models exhibit Turn-1 geometric errors, silent non-manifold corruptions, and `3×–5×` multi-turn repair token blowups.
 2. **Parametric LLM memory cannot reliably recall 22+ printer ecosystems' exact ports, auth gates, sensor feeds, fault hex codes, and undocumented boundaries.** Guessing whether a printer exposes an open local REST API (PrusaLink `80/tcp`), requires LAN-Only + Developer Mode MQTTS/FTPS (`8883/tcp` / `990/tcp`), uses SDCP WebSockets (`3030/tcp`), or is strictly enterprise-gated (`closed_or_usb_only` / `unavailable`) induces subtle, hard-to-debug integration failures.
 
-Combining **`Sculta-Pipe` (`1048` `o200k_base` MCP tokens)** + **opt-in `sculta-print` (`393` `o200k_base` MCP tokens, `2.3-4.7 MB` static binary)** + **a `1.7188 MiB` offline SQLite FTS5/TF-IDF RAG index (`448` chunks, `354` unique primary-source URLs)** resolves both failure modes locally in milliseconds:
+Combining **`Sculta-Pipe` (`1074` `o200k_base` MCP tokens)** + **opt-in `sculta-print` (`393` `o200k_base` MCP tokens, `~4.2-4.7 MB` static binary)** + **a `1.7188 MiB` offline SQLite FTS5/TF-IDF RAG index (`448` chunks, `354` unique primary-source URLs)** resolves both failure modes locally in milliseconds:
 - **Deterministic pre-print DFM + orientation + `.3mf`/`.step` export** runs in **`7.01–32.16 ms` (`p50`)** on standard CAD parts (`56.82–101.62 ms` for DFM/export on an `8,192`-face subdivided torus), with **`0` extra bytes** on core `sculta` / `sculta-mcp` / `wasm/sculta.wasm`.
 - **Hybrid BM25+TF-IDF RAG retrieval** across 130 primary-source-verified records and the `Shpigford/nurb` inspection report achieves **`18/18` (`100%`) rank-1 hits** at **`p50 = 1.925 ms` / `p95 = 3.071 ms`** (`top_k=5`), compressing **`75,723` `o200k_base` corpus+report tokens** down to **`1,052.94` retrieved chunk-text tokens (`71.92×` reduction at `k=5`; `109.58×` at `k=3`)**.
 
@@ -32,10 +32,10 @@ Every claim in this document is explicitly attributed to one of three evidence t
 
 | Artifact | Path | Exact Size | Notes / Isolation Status |
 |---|---|---:|---|
-| Core CLI binary | `target/release/sculta` | `1,818,160 B` Linux / `4,027,392 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
-| Core MCP binary | `target/release/sculta-mcp` | `1,775,040 B` Linux / `4,057,088 B` Windows | **4 tools**, `1048` `o200k_base` tokens (`< 1200` cap) |
-| Core WASM bundle | `wasm/sculta.wasm` | `1,487,426 B` (`1,452.56 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
-| Opt-in Print binary | `target/release/sculta-print` | `2,405,824 B` Linux / `4,675,072 B` Windows | Standalone CLI + opt-in `--mcp` (`393` `o200k_base` tokens) |
+| Core CLI binary | `target/release/sculta` | `3,596,472 B` Linux / `4,042,752 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
+| Core MCP binary | `target/release/sculta-mcp` | `3,601,872 B` Linux / `4,073,984 B` Windows | **4 tools**, `1074` `o200k_base` tokens (`< 1200` cap) |
+| Core WASM bundle | `wasm/sculta.wasm` | `1,492,307 B` (`1,457.33 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
+| Opt-in Print binary | `target/release/sculta-print` | `4,176,976 B` Linux / `4,694,016 B` Windows | Standalone CLI + opt-in `--mcp` (`393` `o200k_base` tokens) |
 | RAG SQLite Index | `research/rag/sculta_print_kb.sqlite` | `1,802,240 B` (`1.7188 MiB`) | `448` chunks, FTS5 + IDF vocab, read-only queryable |
 | Raw Corpora + Report | `research/corpus/*.jsonl` + `nurb_inspection.md` | `290,300 B` (`269,323 B` JSONL) | `130` verified records + `1` report (`75,723` `o200k_base` tok) |
 
@@ -102,9 +102,9 @@ Instead of relying on frontier-model parametric weights (which conflate firmware
 
 #### 3A. Exact `o200k_base` MCP Schema & Tool-Call Token Budgets (`Tier A`)
 - **Tool Schema Discovery (`tools/list` compact JSON):**
-  - Core `sculta-mcp` (`eval`, `inspect`, `tx`, `export`): **`1048` `o200k_base` tokens** (`3,215 B` compact JSON; `4,466 B` pretty-printed).
+  - Core `sculta-mcp` (`eval`, `inspect`, `tx`, `export`): **`1074` `o200k_base` tokens** (`3,336 B` compact JSON; `4,630 B` pretty-printed).
   - Opt-in `sculta-print --mcp` (`print_check`, `print_prep`, `print_export`, `print_profiles`): **`393` `o200k_base` tokens** (`1,470 B` compact JSON; `2,672 B` pretty-printed).
-  - Combined (`sculta-mcp` + `sculta-print --mcp`): **`1,441` `o200k_base` tokens** (`0` added to core `sculta-mcp` when print is not loaded)—compared with `nurb`'s multi-tool suite + `MCP_MAX_CHARS = 149,000` envelope and injected `doctrine.md` (`nurb_inspection.md:39-41`).
+  - Combined (`sculta-mcp` + `sculta-print --mcp`): **`1,467` `o200k_base` tokens** (`0` added to core `sculta-mcp` when print is not loaded)—compared with `nurb`'s multi-tool suite + `MCP_MAX_CHARS = 149,000` envelope and injected `doctrine.md` (`nurb_inspection.md:39-41`).
 - **Live `sculta-print --mcp` Response Payloads (`upside_down_t.sculta`):**
   - `print_check`: `785` `o200k_base` tokens (`2,165 B`) — flags `bridges` fail in one call.
   - `print_prep`: `2,524` `o200k_base` tokens (`7,388 B`) — includes top-5 candidates + post-orient audit.
