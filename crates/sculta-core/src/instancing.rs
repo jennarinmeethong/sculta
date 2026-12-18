@@ -169,6 +169,23 @@ impl Trs {
         Self::from_mat3_translation(l, t)
     }
 
+    /// Express a world placement in a rigid parent's coordinates. Only the
+    /// rotation and translation change, even for nonuniformly scaled instances.
+    pub(crate) fn relative_to_rigid(mut self, parent: &Self) -> Self {
+        for (t, p) in self.translation.iter_mut().zip(parent.translation) {
+            *t -= p;
+        }
+        if parent.has_rotation() {
+            let [x, y, z, w] = parent.rotation;
+            let inverse = quat_to_mat3([-x, -y, -z, w]);
+            let [x, y, z] = self.translation;
+            let t = Vec3::new(x, y, z).mul_mat3(&inverse);
+            self.translation = [t.x, t.y, t.z];
+            self.rotation = mat3_to_quat(&mat3_mul(&inverse, &self.rotation_mat3()));
+        }
+        self
+    }
+
     /// Convert Z-up model-unit TRS to glTF coordinate space (`yup` and `unit_scale = meters_per_unit`).
     /// Uses exact similarity transform `C * R * C^T` and `C * S * C^T = (sx, sz, sy)` where
     /// `C(x, y, z) = (x, z, -y)` is a proper rotation (`det = +1`).
@@ -427,6 +444,16 @@ fn compute_mesh_signature(mesh: &PolyMesh) -> MeshSignature {
     }
 
     let mut topo_uv_hash = FNV_OFFSET;
+    match mesh.tangent_mode() {
+        None => topo_uv_hash = fnv_mix(topo_uv_hash, 0),
+        Some(crate::mesh::TangentMode::Mikk) => topo_uv_hash = fnv_mix(topo_uv_hash, 1),
+        Some(crate::mesh::TangentMode::Radial { origin, axis }) => {
+            topo_uv_hash = fnv_mix(topo_uv_hash, 2);
+            for v in [origin.x, origin.y, origin.z, axis.x, axis.y, axis.z] {
+                topo_uv_hash = fnv_mix(topo_uv_hash, v.to_bits());
+            }
+        }
+    }
     for f in &mesh.faces {
         topo_uv_hash = fnv_mix(topo_uv_hash, f.verts.len() as u64);
         topo_uv_hash = fnv_mix(topo_uv_hash, f.mat_id as u64);
@@ -694,6 +721,11 @@ pub fn deduplicate_scene_nodes<'a>(nodes: &[SceneExportNode<'a>]) -> Deduplicate
         let mut matched: Option<(usize, Trs)> = None;
 
         for entry in bucket.iter_mut() {
+            // The structural hash omits texture data. Only share a prototype
+            // when its material bindings (including samplers) also match.
+            if entry.mesh.materials != node.mesh.materials {
+                continue;
+            }
             if !entry.frame_computed {
                 entry.frame = select_canonical_frame(entry.mesh);
                 entry.frame_computed = true;

@@ -144,12 +144,22 @@ pub fn patch_glb_json(
     Ok(out)
 }
 
-/// Add provenance to a `.glb`: the model unit and engine version on `asset.extras`, and the given
-/// `extras` on the mesh node of each named part.
+/// Add provenance to a `.glb`: the model unit and engine version on `asset.extras`, optional
+/// world-space decal anchors on `asset.extras.sculta_decals`, and the given `extras` on each named part node.
 pub fn add_glb_provenance(
     glb: &[u8],
     unit: Unit,
     node_extras: &[(&str, serde_json::Value)],
+) -> Result<Vec<u8>, String> {
+    add_glb_provenance_with_decals(glb, unit, node_extras, &[])
+}
+
+/// [`add_glb_provenance`] plus an optional world-space `sculta_decals` array on `asset.extras`.
+pub fn add_glb_provenance_with_decals(
+    glb: &[u8],
+    unit: Unit,
+    node_extras: &[(&str, serde_json::Value)],
+    asset_decals: &[serde_json::Value],
 ) -> Result<Vec<u8>, String> {
     patch_glb_json(glb, |root| {
         let asset = &mut root["asset"];
@@ -159,6 +169,9 @@ pub fn add_glb_provenance(
         }
         asset["extras"]["sculta_unit"] = serde_json::json!(unit.symbol());
         asset["extras"]["sculta_version"] = serde_json::json!(env!("CARGO_PKG_VERSION"));
+        if !asset_decals.is_empty() {
+            asset["extras"]["sculta_decals"] = serde_json::json!(asset_decals);
+        }
         if node_extras.is_empty() {
             return;
         }
@@ -236,20 +249,39 @@ pub fn write_glb_bytes_opts_named(
         Some((m, pivot)) if pivot == Vec3::ZERO => {
             write_named_glb_bytes(&m, opts.yup, opts.unit, name)?
         }
-        Some(_) => {
+        Some((m, _)) => {
+            let mpu = opts.unit.meters_per_unit();
+            let node_ext = (!m.decal_anchors().is_empty()).then(|| {
+                let local: Vec<serde_json::Value> = m
+                    .decal_anchors()
+                    .iter()
+                    .map(|a| a.to_gltf_json(opts.yup, mpu, None))
+                    .collect();
+                serde_json::json!({ "sculta": { "decal_anchors": local } })
+            });
+            let asset_decals: Vec<serde_json::Value> = mesh
+                .decal_anchors()
+                .iter()
+                .map(|a| a.to_gltf_json(opts.yup, mpu, Some(name)))
+                .collect();
             let node = GlbNode {
                 name,
                 mesh,
                 translation: [0.0, 0.0, 0.0],
-                extras: None,
+                extras: node_ext,
             };
-            return write_glb_nodes(std::slice::from_ref(&node), opts).map_err(|e| {
+            let raw = write_glb_nodes(std::slice::from_ref(&node), opts).map_err(|e| {
                 if e.starts_with("scene had no") {
                     "cannot export empty mesh to GLB".to_string()
                 } else {
                     e
                 }
-            });
+            })?;
+            return if asset_decals.is_empty() {
+                Ok(raw)
+            } else {
+                add_glb_provenance_with_decals(&raw, opts.unit, &[], &asset_decals)
+            };
         }
     };
     add_glb_provenance(&glb, opts.unit, &[])
@@ -276,7 +308,7 @@ pub fn export_mesh_with_options(
     export_mesh_with_options_named(mesh, path, opts, "sculta_mesh")
 }
 
-/// [`export_mesh_with_options`] with the `.glb` node named `name`.
+/// [`export_mesh_with_options`] with the `.glb` node or `.blend` object named `name`.
 pub fn export_mesh_with_options_named(
     mesh: &PolyMesh,
     path: &Path,
@@ -294,9 +326,27 @@ pub fn export_mesh_with_options_named(
             std::fs::write(path, bytes).map_err(|e| format!("create {}: {e}", path.display()))
         }
         #[cfg(not(target_arch = "wasm32"))]
-        "blend" => {
-            crate::export::write_blend_from_glb_bytes(&write_glb_bytes_opts(mesh, opts)?, path)
-        }
+        "blend" => crate::export::write_blend_from_glb_bytes(
+            &write_glb_bytes_opts_named(mesh, opts, name)?,
+            path,
+        ),
         _ => export_mesh_with_unit(mesh, path, opts.unit),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::primitives::make_box;
+
+    #[test]
+    fn issue_394_named_glb_for_blend_keeps_part_name() {
+        let mesh = make_box(1.0, 1.0, 1.0, 1);
+        let opts = GlbOptions::new(true, crate::Unit::Meter);
+        let glb = write_glb_bytes_opts_named(&mesh, &opts, "bolt").unwrap();
+        let len = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+        let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + len]).unwrap();
+        assert_eq!(json["nodes"][0]["name"], "bolt");
+        assert_eq!(json["meshes"][0]["name"], "bolt");
     }
 }

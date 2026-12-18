@@ -46,7 +46,9 @@ pub use features::{CylindricalFeature, MeshFeatures, PlanarRegion, WallThickness
 pub use invariants::{
     LintFinding, LintOptions, LintProfile, LintReport, LintSeverity, MeshInvariants,
 };
-pub use mesh::{Face, LineageId, Material, Pivot, PolyMesh, Tag};
+pub use mesh::{
+    DecalAnchor, Face, LineageId, Material, Pivot, PolyMesh, Tag, TangentMode, Texture,
+};
 pub use repair::{RepairOptions, RepairReport};
 pub use scene::{Observation, Scene, SceneError};
 pub use selector::{EdgeSelector, FaceSelector};

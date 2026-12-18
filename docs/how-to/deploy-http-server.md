@@ -39,7 +39,7 @@ curl -s http://127.0.0.1:8080/health
 Expected response:
 
 ```json
-{"status":"ok","version":"0.4.6","workers":4}
+{"status":"ok","version":"0.4.7","workers":4}
 ```
 
 ## Option B: Deploy the `FROM scratch` Docker image (AWS, Cloudflare, Cloud Run, Fly.io)
@@ -47,10 +47,8 @@ Expected response:
 The repository [`Dockerfile`](../../Dockerfile) builds static `musl` binaries (`sculta-server` and `sculta` using `--profile static-release`, pinned to the workspace MSRV toolchain `rust:1.82-alpine`) and copies them into `FROM scratch` (final image ~7.4 MB of static binaries — ~3.6 MB server + ~3.7 MB CLI — running as non-root UID `65534`) with `SCULTA_BIND=0.0.0.0:8080` and port `8080` exposed:
 
 ```bash
-docker build -t sculta-server:0.4.6 .
-docker run --rm -p 127.0.0.1:8080:8080 -e SCULTA_WORKERS=4 sculta-server:0.4.6
-# Or expose on all interfaces with bearer auth enabled:
-docker run --rm -p 8080:8080 -e SCULTA_AUTH_TOKEN="$(openssl rand -hex 32)" sculta-server:0.4.6
+docker build -t sculta-server:0.4.7 .
+docker run --rm -p 8080:8080 -e SCULTA_WORKERS=4 sculta-server:0.4.7
 ```
 
 The container binds `0.0.0.0` because container networking requires it; publish only on loopback (`-p 127.0.0.1:...`) or set `SCULTA_AUTH_TOKEN` so every endpoint except `/health` demands an `Authorization: Bearer <token>` header. Without a token the server logs a startup warning about unauthenticated access.
@@ -61,7 +59,7 @@ Because the container requires zero GPU and ~15 MB RAM, it deploys directly to *
 
 GitHub Releases (`.github/workflows/server-release.yml`) publish static `+crt-static` Linux `musl` binaries for both **`x86_64`** and **`aarch64`** (AWS Lambda Graviton):
 
-- `sculta-linux-{x86_64,aarch64}-musl.tar.gz` — standalone `sculta` CLI
+- `sculta-linux-{x86_64,aarch64}-musl.tar.gz` — standalone `sculta` CLI and `sculta-mcp` stdio MCP server
 - `sculta-server-linux-{x86_64,aarch64}-musl.tar.gz` — standalone `sculta-server` HTTP worker
 - `sculta-sandbox-linux-{x86_64,aarch64}.zip` — single-file offline kit (`sculta` + [`sandbox/sculta.py`](../../sandbox/sculta.py) + `SKILL.md`)
 

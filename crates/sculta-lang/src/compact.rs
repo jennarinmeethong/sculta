@@ -100,9 +100,7 @@ fn parse_prim(
                 || sy <= 1e-9
                 || sz <= 1e-9
             {
-                return Err(format!(
-                    "line {line}: box requires positive dimensions (sx={sx}, sy={sy}, sz={sz})"
-                ));
+                return Err(format!("line {line}: box requires finite dimensions > 1e-9 (sx={sx}, sy={sy}, sz={sz})"));
             }
             sculta_core::primitives::make_box(sx, sy, sz, op_id)
         }
@@ -178,6 +176,19 @@ fn parse_prim(
             }
             sculta_core::primitives::make_sphere(r, segs, (segs / 2).max(12), op_id)
         }
+        "ico" | "icosphere" => {
+            if idx >= tokens.len() {
+                return Err(format!("line {line}: ico requires r"));
+            }
+            let r = parse_f(tokens[idx], line)?;
+            idx += 1;
+            let mut level = 1.0;
+            if idx < tokens.len() && !is_opt_kw(tokens[idx]) {
+                level = parse_f(tokens[idx], line)?;
+                idx += 1;
+            }
+            crate::pipeline::make_icosphere(r, level, op_id, &format!("line {line}: ico"))?
+        }
         "tor" | "torus" => {
             if idx + 2 > tokens.len() {
                 return Err(format!("line {line}: tor requires R r"));
@@ -185,11 +196,8 @@ fn parse_prim(
             let maj = parse_f(tokens[idx], line)?;
             let min = parse_f(tokens[idx + 1], line)?;
             idx += 2;
-            if !maj.is_finite() || !min.is_finite() || maj <= 1e-9 || min <= 1e-9 {
-                return Err(format!(
-                    "line {line}: torus requires positive major and minor radii"
-                ));
-            }
+            sculta_core::primitives::validate_torus_radii(maj, min)
+                .map_err(|e| format!("line {line}: {e}"))?;
             sculta_core::primitives::make_torus(maj, min, 32, 16, op_id)
         }
         "rev" => {
@@ -198,13 +206,23 @@ fn parse_prim(
             }
             let segs = parse_f(tokens[idx], line)? as usize;
             idx += 1;
+            let first = tokens[idx];
             let mut prof = Vec::new();
             while idx < tokens.len() && !is_opt_kw(tokens[idx]) {
                 prof.push(parse_pair(tokens[idx], line)?);
                 idx += 1;
             }
-            sculta_core::primitives::make_revolve(&prof, segs, op_id)
-                .map_err(|e| format!("line {line}: {e}"))?
+            let (mesh, warning) =
+                sculta_core::primitives::make_revolve_with_warning(&prof, segs, op_id)
+                    .map_err(|e| format!("line {line}: {e}"))?;
+            if warning.is_some() {
+                // Compact pairs use r,z without parentheses. Keep the user's original token.
+                scene.push_warning(format!(
+                    "line {line}: The open rev profile never reaches r=0, so both ends were joined to the axis. \
+                     For a hollow ring, repeat {first} at the end of the profile."
+                ));
+            }
+            mesh
         }
         "arc" => {
             if idx + 8 > tokens.len() {
@@ -361,6 +379,8 @@ fn is_prim_kw(tok: &str) -> bool {
             | "cone"
             | "sph"
             | "sphere"
+            | "ico"
+            | "icosphere"
             | "tor"
             | "torus"
             | "rev"
@@ -371,6 +391,10 @@ fn is_prim_kw(tok: &str) -> bool {
 }
 
 pub fn eval_compact(scene: &mut Scene, src: &str) -> Result<(), String> {
+    crate::eval_script(scene, crate::Dialect::Compact, src).map(|_| ())
+}
+
+pub(crate) fn eval_compact_inner(scene: &mut Scene, src: &str) -> Result<(), String> {
     let mut stmts = 0usize;
     for (li, raw_line) in src.lines().enumerate() {
         let line = li + 1;
@@ -579,7 +603,13 @@ pub fn eval_compact(scene: &mut Scene, src: &str) -> Result<(), String> {
                 scene.rollback(tokens[1]).map_err(|e| format!("line {line}: {e}"))?;
             }
             "undo" => {
-                scene.undo().map_err(|e| format!("line {line}: {e}"))?;
+                scene.undo().map_err(|e| match e {
+                    sculta_core::SceneError::NothingToUndo => format!(
+                        "line {line}: {e}. Undo reverts a whole earlier eval. \
+                         Within this script, use ckpt x before editing and rb x to restore it."
+                    ),
+                    e => format!("line {line}: {e}"),
+                })?;
             }
             "units" => {
                 if tokens.len() < 2 {

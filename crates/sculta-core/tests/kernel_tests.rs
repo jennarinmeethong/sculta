@@ -673,6 +673,13 @@ fn test_strict_patterns_zero_vol_and_scale_invariant_csg() {
         .is_err());
     assert!(sv.add_sphere("z3", 0.0, 16, 8, Vec3::ZERO).is_err());
     assert!(sv.add_torus("z4", 1.0, 0.0, 16, 8, Vec3::ZERO).is_err());
+    assert!(sv.add_torus("z5", 1.0, 1.0, 16, 8, Vec3::ZERO).is_err());
+    assert!(sv.add_torus("z6", 1.0, 2.0, 16, 8, Vec3::ZERO).is_err());
+    for r in [1.0, 2.0] {
+        assert!(sculta_core::primitives::make_torus(1.0, r, 16, 8, 1)
+            .faces
+            .is_empty());
+    }
     assert!(sculta_core::primitives::make_extrude_2d(
         &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
         0.0,
@@ -1409,12 +1416,26 @@ fn test_bevel_vertical_after_hole_cut_and_curved_wall_guard() {
         "smooth cylinder has no sharp vertical corners to bevel"
     );
 
-    // 3. Fallback general polyhedron bevel with segs > 1 emits warning via bevel_edges_with_warning
+    // 3. Multi-segment general polyhedron bevel (segs > 1) produces watertight curved fillet strips & corner patches
     let b = sculta_core::primitives::make_box(2.0, 2.0, 2.0, 1);
-    let (res, warn) =
-        sculta_core::ops::bevel_edges_with_warning(&b, &EdgeSelector::All, 0.3, 4, 2).unwrap();
-    assert!(MeshInvariants::compute(&res).is_valid_solid());
-    assert!(warn.is_some_and(|w| w.contains("fell back to 1-segment chamfer")));
+    let (res1, warn1) =
+        sculta_core::ops::bevel_edges_with_warning(&b, &EdgeSelector::All, 0.3, 1, 2).unwrap();
+    let (res4, warn4) =
+        sculta_core::ops::bevel_edges_with_warning(&b, &EdgeSelector::All, 0.3, 4, 3).unwrap();
+    let inv1 = MeshInvariants::compute(&res1);
+    let inv4 = MeshInvariants::compute(&res4);
+    assert!(inv1.is_valid_solid() && inv4.is_valid_solid());
+    assert!(
+        warn1.is_none() && warn4.is_none(),
+        "unexpected warning: {warn4:?}"
+    );
+    assert!(res4.faces.len() > res1.faces.len() * 4);
+    assert!(
+        inv4.volume > inv1.volume,
+        "curved 4-seg fillet should retain more volume than 1-seg flat chamfer ({} vs {})",
+        inv4.volume,
+        inv1.volume
+    );
 }
 
 #[test]

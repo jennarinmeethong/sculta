@@ -362,6 +362,7 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
             "OK",
             json!({
                 "ok": obs.ok,
+                "boolean_approximate": obs.boolean_approximate,
                 "elapsed_ms": (ms * 100.0).round() / 100.0,
                 "text": obs.text,
                 "parts": obs.parts,
@@ -374,6 +375,17 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
         return resp;
     }
 
+    if obs.boolean_approximate {
+        return HttpResponse::json(
+            422,
+            "Unprocessable Entity",
+            json!({
+                "ok": false,
+                "error": "SCULTA_BOOLEAN_APPROXIMATE: request format=json to review the shifted Boolean before exporting",
+                "warnings": obs.warnings,
+            }),
+        );
+    }
     let mesh = match scene.merged_mesh(part) {
         Ok(m) => m,
         Err(e) => {
@@ -916,6 +928,38 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_490_http_reports_perturbed_boolean() {
+        let code = "p=box(2,2,2)|add(box(1,1,1)|rot(0,0,0.0000001),at=(1.499999,1,1.5))";
+        for (strict, format, expected) in [
+            (true, "json", 422),
+            (true, "stl", 422),
+            (false, "json", 200),
+            (false, "stl", 422),
+            (false, "glb", 422),
+        ] {
+            let request = json!({"code":code, "strict":strict, "format":format});
+            let response = handle_eval(request.to_string().as_bytes());
+            assert_eq!(response.status, expected);
+            let payload: Value = serde_json::from_slice(&response.body).expect("JSON");
+            assert!(
+                payload.to_string().contains("SCULTA_BOOLEAN_APPROXIMATE"),
+                "{payload}"
+            );
+            if expected == 200 {
+                assert_eq!(payload["boolean_approximate"], true);
+            } else {
+                assert_eq!(payload["ok"], false);
+            }
+        }
+        let exact =
+            json!({"code":"p=box(2,2,2)|add(box(2,2,2),at=(1,0,0))","strict":true,"format":"json"});
+        let payload: Value =
+            serde_json::from_slice(&handle_eval(exact.to_string().as_bytes()).body).expect("JSON");
+        assert_eq!(payload["boolean_approximate"], json!(false));
+    }
+
     use std::io::Cursor;
 
     #[test]
