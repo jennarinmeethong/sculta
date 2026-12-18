@@ -95,8 +95,10 @@ fn overlap_check_is_near_linear_on_thousands_of_shells() {
     );
 
     println!("overlap_check: 8000 slivers {dt_sliver:.3}s, 6000 loose shells {dt_loose:.3}s");
-    let sliver_limit = if cfg!(debug_assertions) { 5.0 } else { 1.0 };
-    let loose_limit = if cfg!(debug_assertions) { 5.0 } else { 1.0 };
+    // The real speed budget is the release one. Debug runs include coverage instrumentation
+    // on shared CI runners (11.5s seen), so their limit only catches a stall.
+    let sliver_limit = if cfg!(debug_assertions) { 60.0 } else { 1.0 };
+    let loose_limit = if cfg!(debug_assertions) { 60.0 } else { 1.0 };
     assert!(
         dt_sliver < sliver_limit,
         "8000 slivers took {dt_sliver:.2}s (limit {sliver_limit:.1}s)"
