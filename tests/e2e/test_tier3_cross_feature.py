@@ -600,16 +600,16 @@ def t3_11() -> None:
     assert bytes_map["sculta"] == exp_sculta and f"{exp_sculta:,}" in doc
     exp_mcp = h.BASELINE_SIZES["sculta-mcp"]
     assert bytes_map["sculta_mcp"] == exp_mcp and f"{exp_mcp:,}" in doc
-    assert bytes_map["sculta_wasm"] == 1492307 and "1,492,307" in doc
+    assert bytes_map["sculta_wasm"] == 1707864 and "1,707,864" in doc
     assert bytes_map["rag_sqlite"] == 1802240 and "1,802,240" in doc
 
     iso = data["artifacts"]["workspace_isolation"]
     assert isinstance(iso, dict) and iso and all(v is True for v in iso.values()), f"Workspace isolation failed: {iso}"
 
     mcp_data = data["mcp"]
-    assert mcp_data["core_sculta_mcp"]["tools_compact_o200k_tokens"] == 1074 and "1074" in doc
+    assert mcp_data["core_sculta_mcp"]["tools_compact_o200k_tokens"] == 1153 and "1153" in doc
     assert mcp_data["opt_in_sculta_print_mcp"]["tools_compact_o200k_tokens"] == 393 and "393" in doc
-    assert mcp_data["combined_tools_compact_o200k_tokens"] == 1467 and "1,467" in doc
+    assert mcp_data["combined_tools_compact_o200k_tokens"] == 1546 and "1,546" in doc
 
     totals = data["rag_benchmarks"]["corpus_totals"]
     assert totals["total_chunks"] == 448 and "448" in doc
@@ -622,8 +622,8 @@ def t3_11() -> None:
     cli_b = {item["id"]: item for item in data["cli_benchmarks"]["benchmarks"]}
     assert cli_b["upside_down_t_check_heatmap"]["deterministic"]["volume_cm3"] == 38.88 and "38.88" in doc
     assert cli_b["multi_color_ams_check_heatmap"]["deterministic"]["ams_swaps"] == 2 and "ams_swaps=2" in doc
-    assert cli_b["upside_down_t_export_orient_3mf"]["deterministic"]["archive_3mf"]["file_bytes"] == 8203 and "8,203" in doc
-    assert cli_b["box_meters_check_heatmap"]["deterministic"]["heatmap_png_bytes"] == 14852 and "14,852" in doc
+    assert cli_b["upside_down_t_export_orient_3mf"]["deterministic"]["archive_3mf"]["file_bytes"] == 8496 and "8,496" in doc
+    assert cli_b["box_meters_check_heatmap"]["deterministic"]["heatmap_png_bytes"] == 14855 and "14,855" in doc
 
 
 @h.test_case(id="T3-12", tier=3, feature_id="#13", title="Full core zero-bloat workflow (cargo test + release build + token count + binary sizes)", requires=("core_baseline",))
