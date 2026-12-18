@@ -127,8 +127,8 @@ jobs:
         run: uv run --python 3.12 --with cadquery-ocp python bench/verify_occt_step.py --suite
 
   docker-image:
-    name: Docker image build (self-hosted)
-    runs-on: [self-hosted, docker]
+    name: Docker image build
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
