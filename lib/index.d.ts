@@ -77,6 +77,8 @@ export interface ScultaInvariants {
   bbox_max: [number, number, number];
   size: [number, number, number];
   tags: Record<string, number>;
+  /** Model unit symbol (`m`, `mm`, ...) the lengths, areas and volume are expressed in. */
+  unit: string;
 }
 
 export interface ScultaPlanarRegion {
@@ -151,6 +153,8 @@ export interface SessionEvalOptions {
   strict?: boolean;
   /** Model unit (`m|cm|mm|um|in|ft`; defaults to current scene unit / `"m"`). */
   unit?: ScultaUnit | string;
+  /** Weld-repair iterations under strict: heal seam cracks instead of rolling back (default `0`). */
+  repair?: number;
 }
 
 export interface EvalOptions extends SessionEvalOptions {
@@ -190,6 +194,8 @@ export class ScultaSession {
   setUnit(unit: ScultaUnit | string): string;
   /** Attach an in-memory binary asset (`.glb`, `.obj`, `.stl`) for `load("name")` calls in WASM. */
   insertAsset(name: string, bytes: Uint8Array): string;
+  /** Cap the faces one script may produce (`0`, the default, removes the cap). */
+  setWorkLimit(maxFaces: number): string;
   /** Evaluate a modeling script transactionally and return invariants + diff. */
   eval(code: string, opts?: SessionEvalOptions): ScultaObservation;
   /** Inspect current scene invariants without mutating state. */
@@ -237,7 +243,7 @@ export class ScultaEngine {
   constructor(instance: WebAssembly.Instance);
   /** Return the compact language reference or formal GBNF grammar. */
   spec(opts?: EngineSpecOptions): string;
-  /** Return an on-demand domain spec (`deform|curves|uv|remesh|scene`). */
+  /** Return an on-demand domain spec (`deform|curves|uv|remesh|scene|capabilities`). */
   specTopic(topic: string): string;
   /** Create a new stateful modeling session. */
   createSession(): ScultaSession;
@@ -259,5 +265,5 @@ export function renderPng(code: string, size?: number, opts?: ExportOptions): Pr
 export function drawSvg(code: string, opts?: ExportOptions): Promise<string>;
 /** Return the compact language reference or formal GBNF grammar. */
 export function getSpec(opts?: SpecOptions): Promise<string>;
-/** Return an on-demand domain spec (`deform|curves|uv|remesh|scene`). */
+/** Return an on-demand domain spec (`deform|curves|uv|remesh|scene|capabilities`). */
 export function getSpecTopic(topic: string, opts?: TopicOptions): Promise<string>;

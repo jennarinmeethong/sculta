@@ -99,6 +99,11 @@ struct Config {
     auth_token: Option<String>,
 }
 
+/// Per-script face cap from `SCULTA_MAX_WORK_FACES`, set once at startup (`0` = no cap).
+static MAX_WORK_FACES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+/// Per-script wall-clock budget from `SCULTA_EVAL_TIMEOUT_MS`, set once at startup (`0` = none).
+static MAX_EVAL_MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
 fn parse_args() -> Config {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut bind = std::env::var("SCULTA_BIND").unwrap_or_else(|_| "127.0.0.1:8080".into());
@@ -128,7 +133,7 @@ fn parse_args() -> Config {
                 println!(
                     "sculta-server {VERSION} — headless pure-Rust 3D HTTP microservice\n\
                      USAGE: sculta-server [--bind 127.0.0.1:8080] [--workers 4]\n\
-                     ENV: SCULTA_BIND, SCULTA_WORKERS, SCULTA_AUTH_TOKEN (optional bearer auth)\n\
+                     ENV: SCULTA_BIND, SCULTA_WORKERS, SCULTA_AUTH_TOKEN (optional bearer auth), SCULTA_MAX_WORK_FACES, SCULTA_EVAL_TIMEOUT_MS (optional)\n\
                      ENDPOINTS:\n\
                        GET  /health\n\
                        GET  /spec[?dialect=compact|gbnf=1|topic=deform|curves|uv|remesh|scene]\n\
@@ -319,6 +324,8 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
     }
     scene.allow_fs_import = false; // Zero host filesystem access in multi-tenant server!
     scene.max_statements = 1_024;
+    scene.max_work_faces = MAX_WORK_FACES.get().copied().unwrap_or(0);
+    scene.max_eval_ms = MAX_EVAL_MS.get().copied().unwrap_or(0);
 
     // Attach any uploaded in-memory base64 assets (for `load("item.glb")` inside scripts)
     if let Some(assets) = req.get("assets").and_then(|v| v.as_object()) {
@@ -869,6 +876,20 @@ fn send_503(mut s: TcpStream, reason: &'static str) {
 
 fn main() {
     let cfg = parse_args();
+    for (name, limit) in [
+        ("SCULTA_MAX_WORK_FACES", &MAX_WORK_FACES),
+        ("SCULTA_EVAL_TIMEOUT_MS", &MAX_EVAL_MS),
+    ] {
+        match sculta_core::parse_limit(name, std::env::var(name).ok().as_deref()) {
+            Ok(value) => {
+                let _ = limit.set(value);
+            }
+            Err(e) => {
+                eprintln!("ERR: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
     let listener = TcpListener::bind(&cfg.bind).unwrap_or_else(|e| {
         eprintln!("ERR: failed to bind {}: {e}", cfg.bind);
         std::process::exit(1);

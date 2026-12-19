@@ -13,7 +13,7 @@ const VERSION = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf-8")
 ).version;
 
-const scriptOptions = "[--dialect|-d pipe|compact] [--unit|-u UNIT] [--strict|--no-strict] [--json] [--critique] [--raw-box] [--scene] [--pivot origin|center|base] [--smooth DEG]";
+const scriptOptions = "[--dialect|-d pipe|compact] [--unit|-u UNIT] [--strict|--no-strict] [--repair N] [--json] [--critique] [--raw-box] [--scene] [--pivot origin|center|base] [--smooth DEG]";
 const previewOptions = "[--size PX] [--view quad|front|back|right|left|top|iso]";
 const scriptUsage = `${scriptOptions} [--out|-o FILE] [--render PNG] [--draw SVG] ${previewOptions} [file|-]`;
 const commandUsage = new Map([
@@ -41,6 +41,7 @@ function printHelp() {
       `  --draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n` +
       `  --unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n` +
       `  --strict/--no-strict  Enforce watertight manifold geometry and reject perturbed Boolean results (default: --strict)\n` +
+      `  --repair N            Bounded weld-repair ladder under --strict: heal seam cracks instead of rolling back\n` +
       `  --critique            Run deterministic craftsmanship lint & assembly contact checks\n` +
       `  --json                Emit machine-readable JSON observation to stdout\n\n` +
       `EXAMPLES:\n` +
@@ -151,6 +152,7 @@ async function main() {
   let dialect = "pipe";
   let unit = null;
   let strict = true;
+  let repair = 0;
   let critique = isLintCmd;
   let includeRawBox = false;
   let asJson = false;
@@ -208,6 +210,10 @@ async function main() {
       strict = true;
     } else if (a === "--no-strict") {
       strict = false;
+    } else if (a === "--repair") {
+      const raw = requireVal(args, i++, a, "iteration budget");
+      if (!/^\+?\d+$/.test(raw)) usageErr(`invalid --repair '${raw}': expected non-negative integer`);
+      repair = Math.min(Number(raw), 0xffffffff);
     } else if (a === "--critique") {
       critique = true;
     } else if (a === "--raw-box") {
@@ -266,7 +272,7 @@ async function main() {
     if (pivot !== null) exportDefaults.push(`pivot("${pivot}")`);
     if (smoothDeg !== null) exportDefaults.push(smoothDeg > 0 ? `smooth(${Math.min(smoothDeg, 180)})` : "flat()");
     if (exportDefaults.length > 0) session.eval(exportDefaults.join("\n") + "\n", { dialect: "pipe", strict });
-    const obs = session.eval(src, { dialect, strict });
+    const obs = session.eval(src, { dialect, strict, repair });
 
     // Ask the engine for its format-specific diagnostic before opening any file.
     // This preserves JSON errors and conversion hints (e.g. FBX via GLB).

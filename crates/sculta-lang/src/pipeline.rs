@@ -738,7 +738,7 @@ fn check_positional_slots(
     }
 }
 
-const CALL_NAMES: &[&str] = &[
+pub(crate) const CALL_NAMES: &[&str] = &[
     "box",
     "cyl",
     "cylinder",
@@ -810,7 +810,7 @@ const CALL_NAMES: &[&str] = &[
     "sum",
 ];
 
-const PIPE_OP_NAMES: &[&str] = &[
+pub(crate) const PIPE_OP_NAMES: &[&str] = &[
     "add",
     "union",
     "cut",
@@ -2299,8 +2299,15 @@ impl<'a> Parser<'a> {
         arg_names: &ArgNames,
         line: usize,
     ) -> Result<Val, String> {
-        self.eval_call_inner(name, pos, kw, arg_names, line)
-            .map_err(|err| attach_topic_usage_hint(name, err))
+        let val = self
+            .eval_call_inner(name, pos, kw, arg_names, line)
+            .map_err(|err| attach_topic_usage_hint(name, err))?;
+        if let Val::Mesh(mesh) = &val {
+            self.scene
+                .charge_work(mesh.faces.len())
+                .map_err(|e| format!("line {line}: {e}"))?;
+        }
+        Ok(val)
     }
 
     fn eval_call_inner(
@@ -3505,6 +3512,9 @@ impl<'a> Parser<'a> {
                 return Err(self.map_scene_err(&context, err));
             }
         }
+        self.scene
+            .charge_work(res.0.faces.len())
+            .map_err(|e| format!("line {line}: {e}"))?;
         Ok(res)
     }
 

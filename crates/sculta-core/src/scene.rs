@@ -195,6 +195,17 @@ pub struct Observation {
     pub text: String,
 }
 
+/// Read a limit from the environment variable `name`: unset or blank means no limit, anything
+/// that is not a whole number is an error so a typo cannot start a server without its limit.
+pub fn parse_limit(name: &str, value: Option<&str>) -> Result<u64, String> {
+    match value.map(str::trim) {
+        None | Some("") => Ok(0),
+        Some(v) => v
+            .parse()
+            .map_err(|_| format!("{name} must be a whole number, got '{v}'")),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Scene {
     parts: BTreeMap<String, Arc<CachedPart>>,
@@ -230,6 +241,13 @@ pub struct Scene {
     fs_import_roots: Option<Box<[std::path::PathBuf]>>,
     pub max_faces_per_part: usize,
     pub max_statements: usize,
+    /// Cap on the faces one script may produce, summed over its operations (`0` = no cap).
+    pub max_work_faces: u64,
+    work_faces: u64,
+    /// Wall-clock budget for one script in milliseconds (`0` = none). Checked between operations.
+    /// Ignored on `wasm32-unknown-unknown`, which has no clock.
+    pub max_eval_ms: u64,
+    eval_started: Option<std::time::Instant>,
     pub assets: BTreeMap<String, Vec<u8>>,
     pub query_notes: Vec<String>,
     pub eval_warnings: Vec<String>,
@@ -277,6 +295,10 @@ impl Scene {
             fs_import_roots: None,
             max_faces_per_part: 200_000,
             max_statements: 4_096,
+            max_work_faces: 0,
+            work_faces: 0,
+            max_eval_ms: 0,
+            eval_started: None,
             assets: BTreeMap::new(),
             query_notes: Vec::new(),
             eval_warnings: Vec::new(),
@@ -1027,6 +1049,8 @@ impl Scene {
         out.fs_import_root = self.fs_import_root.clone();
         out.fs_import_roots = self.fs_import_roots.clone();
         out.max_statements = self.max_statements;
+        out.max_work_faces = self.max_work_faces;
+        out.max_eval_ms = self.max_eval_ms;
         out.assets = self.assets.clone();
         out.query_notes = self.query_notes.clone();
         out.eval_warnings = self.eval_warnings.clone();
@@ -1244,6 +1268,37 @@ impl Scene {
                 Err(err)
             }
         }
+    }
+
+    /// Start counting work for a new script.
+    pub fn reset_work(&mut self) {
+        self.work_faces = 0;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.eval_started = (self.max_eval_ms > 0).then(std::time::Instant::now);
+        }
+    }
+
+    /// Count the faces an operation produced against [`Scene::max_work_faces`]. The check runs
+    /// after the operation, so it bounds a script's total but cannot interrupt one operation.
+    pub fn charge_work(&mut self, faces: usize) -> Result<(), String> {
+        self.work_faces = self.work_faces.saturating_add(faces as u64);
+        if self.max_work_faces > 0 && self.work_faces > self.max_work_faces {
+            return Err(format!(
+                "script exceeds work limit (max_work_faces={})",
+                self.max_work_faces
+            ));
+        }
+        if self
+            .eval_started
+            .is_some_and(|t| t.elapsed().as_millis() >= u128::from(self.max_eval_ms))
+        {
+            return Err(format!(
+                "script exceeds time limit (max_eval_ms={})",
+                self.max_eval_ms
+            ));
+        }
+        Ok(())
     }
 
     pub fn begin_transaction(&self) -> SceneTransaction {

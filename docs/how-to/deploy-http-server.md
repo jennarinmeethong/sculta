@@ -19,6 +19,8 @@ You can also configure bind address, worker count, and optional bearer auth thro
 SCULTA_BIND=0.0.0.0:8080 SCULTA_WORKERS=4 ./target/static-release/sculta-server
 ```
 
+Set `SCULTA_MAX_WORK_FACES=N` to refuse scripts that produce more than `N` faces in total (off by default; it cannot interrupt one heavy operation). `SCULTA_EVAL_TIMEOUT_MS=N` does the same after `N` milliseconds.
+
 When `SCULTA_AUTH_TOKEN` is set, every endpoint except `/health` requires an
 `Authorization: Bearer <token>` header (constant-time compare) and unauthenticated
 requests get `401 Unauthorized`:

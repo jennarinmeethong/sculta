@@ -18,6 +18,49 @@ const VERSION = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf-8")
 ).version;
 
+/** Unset or blank means no cap; anything else must be a whole number, or the server does not start. */
+function parseWorkLimit(value) {
+  const v = (value ?? "").trim();
+  if (v === "") return 0;
+  if (!/^\+?\d+$/.test(v)) {
+    process.stderr.write(`ERR: SCULTA_MAX_WORK_FACES must be a whole number, got '${v}'\n`);
+    process.exit(2);
+  }
+  return Math.min(Number(v), 0xffffffff);
+}
+
+/** One diagnostic for a script that failed to evaluate; same classification as the native server. */
+function scriptDiagnostics(message) {
+  const part = /invariant violation on '([^']*)'/.exec(message)?.[1];
+  const code =
+    part !== undefined || message.includes("SCULTA_BOOLEAN_APPROXIMATE")
+      ? "VALIDATION_FAILED"
+      : /work limit|time limit|maximum statement limit/.test(message)
+        ? "RESOURCE_LIMIT"
+        : "INVALID_INPUT";
+  const line = /line (\d+)/.exec(message)?.[1];
+  const limit = /\(max_\w+=(\d+)\)/.exec(message)?.[1];
+  return {
+    diagnostics: [
+      {
+        code,
+        gate: part ? (message.includes("SCULTA_BOOLEAN_APPROXIMATE") ? "dimensional" : "topology") : null,
+        expected: code === "RESOURCE_LIMIT" && limit !== undefined ? Number(limit) : null,
+        severity: "error",
+        message,
+        entity_ids: part === undefined ? [] : [part],
+        line: line === undefined ? null : Number(line),
+      },
+    ],
+  };
+}
+
+function openSession(engine) {
+  const session = engine.createSession();
+  session.setWorkLimit(MAX_WORK_FACES);
+  return session;
+}
+
 function buildToolsSchema(specPipe) {
   return [
     {
@@ -28,6 +71,7 @@ function buildToolsSchema(specPipe) {
         properties: {
           code: { type: "string" },
           strict: { type: "boolean" },
+          repair: { type: "integer", description: "Weld-repair iterations under strict (heals seam cracks instead of rollback)." },
           out: {
             type: "array",
             items: { type: "string" },
@@ -52,11 +96,12 @@ function buildToolsSchema(specPipe) {
         properties: {
           topic: {
             type: "string",
-            enum: ["deform", "curves", "uv", "normals", "remesh", "scene"],
+            enum: ["deform", "curves", "uv", "normals", "remesh", "scene", "capabilities"],
             description: "Spec topic.",
           },
           part: { type: "string" },
           lint: { type: "boolean" },
+          json: { type: "boolean" },
         },
       },
     },
@@ -168,6 +213,12 @@ function realPath(p, hops = 0) {
 // Opt-in file-access roots (`--root DIR`, repeatable, or `SCULTA_MCP_ROOT=DIR[:DIR]`).
 // Empty = unrestricted (previous behaviour).
 const ROOTS = parseRoots(process.argv.slice(2), process.env.SCULTA_MCP_ROOT);
+const MAX_WORK_FACES = parseWorkLimit(process.env.SCULTA_MAX_WORK_FACES);
+// The WASM engine has no clock, so a requested timeout cannot be honoured: refuse to start.
+if ((process.env.SCULTA_EVAL_TIMEOUT_MS ?? "").trim() !== "") {
+  process.stderr.write("ERR: SCULTA_EVAL_TIMEOUT_MS needs the native sculta-mcp; this WASM server cannot enforce it\n");
+  process.exit(2);
+}
 
 function insideRoots(real) {
   return (
@@ -248,6 +299,7 @@ const ARG_KINDS = {
   boolean: ["a boolean", (v) => typeof v === "boolean"],
   string: ["a string", (v) => typeof v === "string"],
   size: ["an integer", Number.isInteger],
+  count: ["a non-negative integer", (v) => Number.isInteger(v) && v >= 0],
 };
 
 /**
@@ -431,9 +483,17 @@ async function handleToolCall(engine, session, name, args) {
       const outPaths = collectEvalOutPaths(args);
       for (const p of outPaths) assertInsideRoots(p, "output path");
       const { part, isScene, size, view } = exportOptions(args, outPaths);
+      const repair = optArg(args, "repair", "count");
       const strict = optArg(args, "strict", "boolean") ?? true;
       await preloadLocalAssets(session, args.code);
-      const obs = session.eval(args.code, { strict });
+      let obs;
+      try {
+        obs = session.eval(args.code, { strict, repair });
+      } catch (err) {
+        if (err instanceof WebAssembly.RuntimeError) throw err;
+        const message = `ERR: ${err instanceof Error ? err.message : String(err)}`;
+        return [true, message, [], scriptDiagnostics(message)];
+      }
       const lines = [obs.text];
       const critique = session.lint().critique;
       if (typeof critique === "string" && critique.length > 0) {
@@ -465,6 +525,10 @@ async function handleToolCall(engine, session, name, args) {
       const topic = optStr(args, "topic");
       const lint = optArg(args, "lint", "boolean") ?? false;
       const partName = optStr(args, "part");
+      if (optArg(args, "json", "boolean") ?? false) {
+        if (topic || lint) return [true, "ERR: 'json' measures parts; drop 'topic' and 'lint'", []];
+        return [false, JSON.stringify(session.invariants(partName ?? "")), []];
+      }
       if (topic) {
         return [false, engine.specTopic(topic), []];
       }
@@ -561,7 +625,7 @@ async function runServer() {
   let engine = await loadSculta();
   const specPipe = engine.spec({ dialect: "pipe", gbnf: false });
   const tools = buildToolsSchema(specPipe);
-  let session = engine.createSession();
+  let session = openSession(engine);
   let recSeq = 0;
   let journalWarningShown = false;
 
@@ -608,12 +672,12 @@ async function runServer() {
       recSeq += 1;
       const t0 = performance.now();
       const argError = unknownArgumentError(tools, name, args);
-      const [isError, text, pngs] = argError
+      const [isError, text, pngs, diagnostics] = argError
         ? [true, argError, []]
         : await handleToolCall(engine, session, name, args);
       if (engine._trapped) {
         engine = await loadSculta(undefined, { fresh: true });
-        session = engine.createSession();
+        session = openSession(engine);
       }
       if (logPath) {
         const error = await appendJournal(
@@ -650,6 +714,7 @@ async function runServer() {
         result: {
           content,
           isError,
+          ...(diagnostics && { structuredContent: diagnostics }),
         },
       });
     } else {

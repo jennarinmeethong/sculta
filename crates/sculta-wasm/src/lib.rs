@@ -253,6 +253,34 @@ pub unsafe extern "C" fn sculta_session_insert_asset(
     })
 }
 
+/// Set the weld-repair budget that strict evaluation may spend; `0` turns repair off.
+#[no_mangle]
+pub extern "C" fn sculta_session_set_repair(id: u32, max_iterations: u32) -> u32 {
+    STATE.with(|st| {
+        let mut s = st.borrow_mut();
+        let Some(scene) = s.sessions.get_mut(&id) else {
+            return s.set_err(format!("invalid session id {id}"));
+        };
+        scene.repair_on_invalid = (max_iterations > 0).then_some(sculta_core::RepairOptions {
+            max_iterations: max_iterations as usize,
+        });
+        s.set_ok_str("OK")
+    })
+}
+
+/// Cap the faces one script may produce in this session; `0` removes the cap.
+#[no_mangle]
+pub extern "C" fn sculta_session_set_work_limit(id: u32, max_faces: u32) -> u32 {
+    STATE.with(|st| {
+        let mut s = st.borrow_mut();
+        let Some(scene) = s.sessions.get_mut(&id) else {
+            return s.set_err(format!("invalid session id {id}"));
+        };
+        scene.max_work_faces = u64::from(max_faces);
+        s.set_ok_str("OK")
+    })
+}
+
 /// Evaluate script in session; sets result buffer to JSON Observation (or error string).
 /// dialect: 0 = pipe, 1 = compact.
 ///
@@ -487,8 +515,10 @@ pub unsafe extern "C" fn sculta_session_tx(
                 .map(|_| format!("OK undo\n{}", scene.observe(0.0, None).text))
                 .map_err(|e| e.to_string()),
             "reset" => {
+                let max_work_faces = scene.max_work_faces;
                 *scene = Scene::new();
                 scene.allow_fs_import = false;
+                scene.max_work_faces = max_work_faces;
                 Ok("OK scene reset".into())
             }
             other => Err(format!(
@@ -865,7 +895,11 @@ pub unsafe extern "C" fn sculta_session_invariants(
             Err(e) => return s.set_err(e.to_string()),
         };
         let inv = MeshInvariants::compute(&mesh);
-        let payload = serde_json::to_string(&inv)
+        let payload = serde_json::to_value(&inv)
+            .map(|mut v| {
+                v["unit"] = json!(scene.unit.symbol());
+                v.to_string()
+            })
             .unwrap_or_else(|e| json!({ "error": e.to_string() }).to_string());
         s.set_ok_str(payload)
     })

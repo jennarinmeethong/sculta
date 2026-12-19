@@ -27,6 +27,10 @@ flowchart LR
   SRV -. "static-release" .-> LANG
 ```
 
+### Optional add-ons
+
+`sculta-print` (printability checks and print export) and `sculta-cad` (dimensions and drawings) sit beside the diagram above: each depends only on `sculta-core` and `sculta-lang`, is excluded from `default-members`, and is built on request (`cargo build -p sculta-print`). Nothing else may depend on them; `crates/sculta-lang/tests/optional_crates.rs` enforces that. This crate boundary is the plugin boundary: there is no runtime plugin loader.
+
 ### Default core (`default-members`)
 
 - **`sculta-core`**: The double-precision (`f64`) polyhedral modeling kernel. It owns `PolyMesh` storage, semantic face/edge selectors, BVH-localized tolerance-guided CSG booleans with coplanar tie-breaking and perturbation retry, subdivision and bevel/shell/deform/curve/UV/remesh modifiers, the `Scene` transaction manager, `MeshInvariants`, the pure-Rust software PNG rasterizer and SVG orthographic drafter, the `Unit` model, and all native exporters/importers.

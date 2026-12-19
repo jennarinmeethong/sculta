@@ -2,6 +2,12 @@
 //! touch along a circle) built a clean part until the boolean changes integrated in `ab7834c`
 //! (#418). It now fails with "self-intersecting surface on result" and rolls back.
 //! See `Sculta_Next/reports/BOOLEAN_AUDIT.md`. Remove `#[ignore]` once the kernel is fixed.
+//!
+//! The exact result is degenerate: the ball's cavity touches the cylinder wall along its equator,
+//! leaving zero thickness there. `split_touching_solids` (first triggered in `6b7bdf7`) yields an
+//! edge-manifold mesh that the self-intersection check rejects; without the split the boolean
+//! has to shift the tool, and shifted results are refused. So a fix is not a matter of removing
+//! the split or raising `repair`, which only welds seam cracks.
 
 use sculta_core::Scene;
 use sculta_lang::{eval_script, Dialect};

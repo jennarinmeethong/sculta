@@ -7,7 +7,7 @@
 //!   4. `export`  — Export `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.blend` (via Blender bridge), or 4-view `.png`
 
 use sculta_core::invariants::DisplayVolume;
-use sculta_core::{Scene, SceneError};
+use sculta_core::{parse_limit, MeshInvariants, Scene, SceneError};
 use sculta_lang::{eval_script, spec_topic, Dialect, SPEC_PIPE};
 use serde_json::{json, Value};
 use std::fs::OpenOptions;
@@ -45,6 +45,55 @@ struct ToolCallResult {
     is_error: bool,
     text: String,
     png_blocks: Vec<Vec<u8>>,
+    /// Structured form of a script failure, sent as `structuredContent`. The text is unchanged.
+    diagnostics: Option<Value>,
+}
+
+/// One diagnostic for a script that failed to evaluate, classified from its message.
+fn script_diagnostics(message: &str) -> Value {
+    let part = message
+        .split_once("invariant violation on '")
+        .and_then(|(_, rest)| rest.split_once('\''))
+        .map(|(part, _)| part);
+    let code = if part.is_some() || message.contains("SCULTA_BOOLEAN_APPROXIMATE") {
+        "VALIDATION_FAILED"
+    } else if ["work limit", "time limit", "maximum statement limit"]
+        .iter()
+        .any(|limit| message.contains(limit))
+    {
+        "RESOURCE_LIMIT"
+    } else {
+        "INVALID_INPUT"
+    };
+    let line = message.split_once("line ").and_then(|(_, rest)| {
+        rest.split(|c: char| !c.is_ascii_digit())
+            .next()?
+            .parse::<u64>()
+            .ok()
+    });
+    // `gate` is the SPEC validation gate that failed; `expected` is the limit that was exceeded.
+    let gate = part.map(|_| {
+        if message.contains("SCULTA_BOOLEAN_APPROXIMATE") {
+            "dimensional"
+        } else {
+            "topology"
+        }
+    });
+    let expected = (code == "RESOURCE_LIMIT")
+        .then(|| {
+            let (_, value) = message.split_once("(max_")?.1.split_once('=')?;
+            value.split(')').next()?.parse::<u64>().ok()
+        })
+        .flatten();
+    json!({ "diagnostics": [{
+        "code": code,
+        "gate": gate,
+        "expected": expected,
+        "severity": "error",
+        "message": message,
+        "entity_ids": part.into_iter().collect::<Vec<_>>(),
+        "line": line,
+    }] })
 }
 
 impl ToolCallResult {
@@ -53,6 +102,7 @@ impl ToolCallResult {
             is_error: false,
             text: text.into(),
             png_blocks,
+            diagnostics: None,
         }
     }
 
@@ -61,6 +111,7 @@ impl ToolCallResult {
             is_error: true,
             text: text.into(),
             png_blocks: Vec::new(),
+            diagnostics: None,
         }
     }
 }
@@ -117,11 +168,12 @@ fn tools_schema() -> Value {
                 "properties": {
                     "topic": {
                         "type": "string",
-                        "enum": ["deform", "curves", "uv", "normals", "remesh", "scene"],
+                        "enum": ["deform", "curves", "uv", "normals", "remesh", "scene", "capabilities"],
                         "description": "Spec topic."
                     },
                     "part": { "type": "string" },
-                    "lint": { "type": "boolean" }
+                    "lint": { "type": "boolean" },
+                    "json": { "type": "boolean" }
                 }
             }
         },
@@ -467,9 +519,13 @@ impl ToolOk {
 }
 
 fn handle_tool_call(scene: &mut Scene, name: &str, args: &Value) -> ToolCallResult {
-    match handle_tool_call_result(scene, name, args) {
+    let mut diagnostics = None;
+    match handle_tool_call_result(scene, name, args, &mut diagnostics) {
         Ok(ok) => ToolCallResult::ok_with_pngs(ok.text, ok.png_blocks),
-        Err(msg) => ToolCallResult::err(msg),
+        Err(msg) => ToolCallResult {
+            diagnostics,
+            ..ToolCallResult::err(msg)
+        },
     }
 }
 
@@ -524,7 +580,7 @@ const TOOL_ARGUMENTS: &[(&str, &[&str])] = &[
             "code", "out", "part", "repair", "scene", "size", "strict", "view",
         ],
     ),
-    ("inspect", &["lint", "part", "topic"]),
+    ("inspect", &["json", "lint", "part", "topic"]),
     ("tx", &["action", "tag"]),
     (
         "export",
@@ -550,7 +606,12 @@ fn check_known_arguments(name: &str, args: &Value) -> Result<(), String> {
     }
 }
 
-fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Result<ToolOk, String> {
+fn handle_tool_call_result(
+    scene: &mut Scene,
+    name: &str,
+    args: &Value,
+    diagnostics: &mut Option<Value>,
+) -> Result<ToolOk, String> {
     if !args.is_object() && !args.is_null() {
         return Err("ERR: tool arguments must be an object".into());
     }
@@ -564,16 +625,19 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
             let out_paths = collect_eval_out_paths(args)?;
             check_out_paths(&out_paths)?;
             let options = export_options(args, &out_paths)?;
+            let repair = opt_arg(args, "repair", "a non-negative integer", |v| {
+                v.as_f64().filter(|n| *n >= 0.0 && n.fract() == 0.0)
+            })?;
             scene.strict_manifold = opt_bool(args, "strict")?.unwrap_or(true);
             // Per-call repair budget, same re-defaulting convention as strict: absent means off.
-            if let Some(n) = args.get("repair").and_then(|v| v.as_u64()) {
-                scene.repair_on_invalid = Some(sculta_core::RepairOptions {
-                    max_iterations: n as usize,
-                });
-            } else {
-                scene.repair_on_invalid = None;
-            }
-            let obs = eval_script(scene, Dialect::Pipe, code).map_err(|e| format!("ERR: {e}"))?;
+            scene.repair_on_invalid = repair.map(|n| sculta_core::RepairOptions {
+                max_iterations: n as usize,
+            });
+            let obs = eval_script(scene, Dialect::Pipe, code).map_err(|e| {
+                let message = format!("ERR: {e}");
+                *diagnostics = Some(script_diagnostics(&message));
+                message
+            })?;
             let mut lines = vec![obs.text];
             if let Some(crit) = scene
                 .lint(sculta_core::LintOptions::default())
@@ -590,6 +654,16 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
             let topic = opt_str(args, "topic")?;
             let lint = opt_bool(args, "lint")?.unwrap_or(false);
             let part = opt_str(args, "part")?;
+            if opt_bool(args, "json")?.unwrap_or(false) {
+                if topic.is_some() || lint {
+                    return Err("ERR: 'json' measures parts; drop 'topic' and 'lint'".into());
+                }
+                let mesh = scene.merged_mesh(part).map_err(|e| format!("ERR: {e}"))?;
+                let mut measured = serde_json::to_value(MeshInvariants::compute(&mesh))
+                    .map_err(|e| format!("ERR: {e}"))?;
+                measured["unit"] = json!(scene.unit.symbol());
+                return Ok(ToolOk::text(measured.to_string()));
+            }
             if let Some(topic) = topic {
                 spec_topic(topic)
                     .map(ToolOk::text)
@@ -650,7 +724,10 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
                     // A fresh scene keeps the --root limit on load()/import().
                     let roots = scene.fs_import_roots().to_vec();
                     let allow = scene.allow_fs_import;
+                    let (max_work_faces, max_eval_ms) = (scene.max_work_faces, scene.max_eval_ms);
                     *scene = Scene::new();
+                    scene.max_work_faces = max_work_faces;
+                    scene.max_eval_ms = max_eval_ms;
                     scene.set_fs_import_roots(roots);
                     scene.allow_fs_import = allow;
                     "OK scene reset".into()
@@ -850,10 +927,21 @@ fn main() {
         std::process::exit(2);
     }
     let _ = ROOTS.set(roots.clone());
+    let env_limit = |name: &str| match parse_limit(name, std::env::var(name).ok().as_deref()) {
+        Ok(limit) => limit,
+        Err(e) => {
+            eprintln!("ERR: {e}");
+            std::process::exit(2);
+        }
+    };
+    let max_work_faces = env_limit("SCULTA_MAX_WORK_FACES");
+    let max_eval_ms = env_limit("SCULTA_EVAL_TIMEOUT_MS");
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut scene = Scene::new();
     scene.set_fs_import_roots(roots);
+    scene.max_work_faces = max_work_faces;
+    scene.max_eval_ms = max_eval_ms;
     let mut rec_seq: u64 = 0;
     let mut journal_warning_shown = false;
 
@@ -966,15 +1054,20 @@ fn main() {
                         }
                     }
                 }
+                let diagnostics = call_res.diagnostics.clone();
                 let (content, is_err) = tool_call_content(call_res);
-                json!({
+                let mut reply = json!({
                     "jsonrpc": "2.0",
                     "id": id,
                     "result": {
                         "content": content,
                         "isError": is_err
                     }
-                })
+                });
+                if let Some(diagnostics) = diagnostics {
+                    reply["result"]["structuredContent"] = diagnostics;
+                }
+                reply
             }
             _ => json!({
                 "jsonrpc": "2.0",
@@ -992,6 +1085,60 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tx_reset_keeps_the_work_limit() {
+        let mut scene = Scene::new();
+        scene.max_work_faces = 5;
+        handle_tool_call(&mut scene, "tx", &json!({ "action": "reset" }));
+        let r = handle_tool_call(&mut scene, "eval", &json!({ "code": "a = box(1,1,1)" }));
+        assert!(r.is_error && r.text.contains("work limit"), "{}", r.text);
+    }
+
+    #[test]
+    fn tx_reset_keeps_the_time_limit() {
+        let mut scene = Scene::new();
+        scene.max_eval_ms = 5;
+        handle_tool_call(&mut scene, "tx", &json!({ "action": "reset" }));
+        assert_eq!(scene.max_eval_ms, 5);
+    }
+
+    #[test]
+    fn inspect_json_measures_a_named_or_the_last_part() {
+        let mut scene = Scene::new();
+        handle_tool_call(
+            &mut scene,
+            "eval",
+            &json!({ "code": "a = box(1,1,1)\nb = box(2,2,2, at=(5,0,0))" }),
+        );
+        for (args, volume) in [
+            (json!({ "json": true, "part": "a" }), 1.0),
+            (json!({ "json": true }), 8.0),
+        ] {
+            let r = handle_tool_call(&mut scene, "inspect", &args);
+            let facts: Value = serde_json::from_str(&r.text).expect(&r.text);
+            assert_eq!(facts["volume"], json!(volume), "{}", r.text);
+            assert_eq!(facts["unit"], "m");
+        }
+    }
+
+    #[test]
+    fn eval_refuses_a_bad_repair_budget_before_building() {
+        let mut scene = Scene::new();
+        for bad in [json!(-1), json!(1.5), json!("x"), json!(true)] {
+            let r = handle_tool_call(
+                &mut scene,
+                "eval",
+                &json!({ "code": "a = box(1,1,1)", "repair": bad }),
+            );
+            assert!(r.is_error, "{}", r.text);
+            assert_eq!(
+                r.text,
+                format!("ERR: 'repair' must be a non-negative integer, got {bad}")
+            );
+        }
+        assert!(scene.part_names().is_empty());
+    }
 
     #[test]
     fn issue_490_mcp_reports_perturbed_boolean() {
@@ -1158,7 +1305,15 @@ mod tests {
         let topic_prop = &inspect["inputSchema"]["properties"]["topic"];
         assert_eq!(
             topic_prop["enum"],
-            json!(["deform", "curves", "uv", "normals", "remesh", "scene"])
+            json!([
+                "deform",
+                "curves",
+                "uv",
+                "normals",
+                "remesh",
+                "scene",
+                "capabilities"
+            ])
         );
         assert!(topic_prop["description"].as_str().is_some());
 
@@ -1312,7 +1467,7 @@ mod tests {
         let r = handle_tool_call(&mut scene, "inspect", &json!({ "lnit": true }));
         assert_eq!(
             r.text,
-            "ERR: inspect: unknown argument 'lnit' (valid: lint, part, topic)"
+            "ERR: inspect: unknown argument 'lnit' (valid: json, lint, part, topic)"
         );
         let r = handle_tool_call(
             &mut scene,

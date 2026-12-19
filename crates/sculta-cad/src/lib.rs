@@ -61,6 +61,10 @@ pub enum CadError {
 pub type Result<T> = std::result::Result<T, CadError>;
 
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one short-lived value per load; boxing would change the API"
+)]
 pub enum LoadedCadInput {
     Mesh(PolyMesh),
     Scene(Scene),

@@ -50,7 +50,7 @@ pub use mesh::{
     DecalAnchor, Face, LineageId, Material, Pivot, PolyMesh, Tag, TangentMode, Texture,
 };
 pub use repair::{RepairOptions, RepairReport};
-pub use scene::{Observation, Scene, SceneError};
+pub use scene::{parse_limit, Observation, Scene, SceneError};
 pub use selector::{EdgeSelector, FaceSelector};
 pub use spatial::{ClearanceReport, ContactKind, PartContact, SectionReport};
 pub use units::Unit;

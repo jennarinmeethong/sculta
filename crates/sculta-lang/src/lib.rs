@@ -130,6 +130,7 @@ pub fn eval_script_with_unit_typed(
             .map_err(|e| LangError::from_scene("eval", e))?;
         sc.take_notes();
         sc.take_warnings();
+        sc.reset_work();
         let (_, events) = sculta_core::boolean::with_tool_nudge_report(|| match dialect {
             Dialect::Pipe => pipeline::eval_pipe_inner(sc, src),
             Dialect::Compact => compact::eval_compact_inner(sc, src).map_err(|e| {
@@ -208,8 +209,31 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
 }
 
 /// Progressive on-demand domain specs (loaded only when requested).
+/// What this build supports, assembled from the evaluator's own name tables and scene defaults.
+fn capabilities() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        let defaults = Scene::new();
+        format!(
+            "Sculta {} capabilities:\n\
+             dialects: pipe, compact\n\
+             calls: {}\n\
+             pipe ops: {}\n\
+             export: glb obj stl 3mf step svg png (blend needs Blender)\n\
+             default limits (a server may set lower ones): max_statements={} max_faces_per_part={} max_work_faces=off unless SCULTA_MAX_WORK_FACES is set max_eval_ms=off unless SCULTA_EVAL_TIMEOUT_MS is set (native)\n\
+             strict: on by default; repair: off by default",
+            env!("CARGO_PKG_VERSION"),
+            pipeline::CALL_NAMES.join(" "),
+            pipeline::PIPE_OP_NAMES.join(" "),
+            defaults.max_statements,
+            defaults.max_faces_per_part,
+        )
+    })
+}
+
 pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
     match topic.trim().to_lowercase().as_str() {
+        "capabilities" => Ok(capabilities()),
         "deform" => Ok(
             "Sculta-Pipe // Deform & Solidify:\n\
              - `solidify(t, offset=-1.0, open_top=false)` — true vertex-normal offset shell (safe on concave/curved shapes)\n\
@@ -251,7 +275,7 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - Pass `scene: true` to MCP `export` (or `--scene` in `sculta eval` / `sculta render` / `sculta draw`) to export ALL named parts & instances together (`.glb`/`.blend` hierarchy, `.obj` `o <name>` groups, multi-`<object>` `.3mf`, multi-solid `.step`, combined `.stl`, and full-scene `.png`/`.svg` previews). Without `--scene`, only the last-modified part exports.\n\
              - Prefix temporary/helper meshes with `_` (e.g. `_bar = ...`) so they stay local and do not appear in `scene.parts` or `scene: true` exports; remove an existing named part or instance set with `del(\"name\")`."
         ),
-        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene)")),
+        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene, capabilities)")),
     }
 }
 

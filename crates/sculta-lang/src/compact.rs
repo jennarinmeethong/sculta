@@ -394,14 +394,29 @@ pub fn eval_compact(scene: &mut Scene, src: &str) -> Result<(), String> {
     crate::eval_script(scene, crate::Dialect::Compact, src).map(|_| ())
 }
 
+/// Charge the part the previous statement changed, if it changed one.
+fn charge_changed_part(scene: &mut Scene, charged_rev: &mut u64) -> Result<(), String> {
+    if scene.revision() == *charged_rev {
+        return Ok(());
+    }
+    *charged_rev = scene.revision();
+    let faces = scene
+        .last_part_name()
+        .and_then(|name| scene.get_part(name).ok())
+        .map_or(0, |mesh| mesh.faces.len());
+    scene.charge_work(faces)
+}
+
 pub(crate) fn eval_compact_inner(scene: &mut Scene, src: &str) -> Result<(), String> {
     let mut stmts = 0usize;
+    let mut charged_rev = scene.revision();
     for (li, raw_line) in src.lines().enumerate() {
         let line = li + 1;
         let stripped = raw_line.split('#').next().unwrap_or("").trim();
         if stripped.is_empty() {
             continue;
         }
+        charge_changed_part(scene, &mut charged_rev)?;
         stmts += 1;
         if scene.max_statements > 0 && stmts > scene.max_statements {
             return Err(format!(
@@ -638,5 +653,6 @@ pub(crate) fn eval_compact_inner(scene: &mut Scene, src: &str) -> Result<(), Str
             }
         }
     }
+    charge_changed_part(scene, &mut charged_rev)?;
     Ok(())
 }
