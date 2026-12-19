@@ -76,3 +76,78 @@ fn selectors_that_match_or_name_nothing_fail() {
         assert!(err.contains(message), "{src}: {err}");
     }
 }
+
+/// The union leaves coplanar seams on the top, bottom and long sides. Beveling the result must
+/// give the same solid as beveling one 4x2x2 box, not cut along those seams.
+#[test]
+fn a_boolean_union_bevels_like_the_plain_box() {
+    for segs in [1, 4] {
+        let (union, _) = run(&format!(
+            "a = box(2,2,2) | add(box(2,2,2), at=(2,0,0)) | bevel(vertical, 0.2, segs={segs})"
+        ))
+        .unwrap();
+        let (plain, _) = run(&format!(
+            "a = box(4,2,2) | bevel(vertical, 0.2, segs={segs})"
+        ))
+        .unwrap();
+        assert!(union.watertight && union.non_manifold_edges == 0);
+        assert!(
+            (union.volume - plain.volume).abs() < 1e-9,
+            "segs={segs}: {} != {}",
+            union.volume,
+            plain.volume
+        );
+    }
+}
+
+#[test]
+fn bevels_on_curved_and_cut_solids_stay_solid_and_only_remove_material() {
+    for (base, bevel) in [
+        ("cyl(r=1, h=2)", "bevel(top, 0.2)"),
+        ("cyl(r=1, h=2)", "bevel(top, 0.2, segs=4)"),
+        ("box(4,4,1) | sub(cyl(r=1, h=3))", "bevel(vertical, 0.2)"),
+        ("box(4,4,1) | sub(cyl(r=1, h=3))", "bevel(top, 0.1, segs=4)"),
+        (
+            "box(2,2,2) | sub(box(2,2,2), at=(1,1,1))",
+            "bevel(vertical, 0.2)",
+        ),
+    ] {
+        let src = format!("a = {base} | {bevel}");
+        let (before, _) = run(&format!("a = {base}")).unwrap_or_else(|e| panic!("{base}: {e}"));
+        let (after, _) = run(&src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!(
+            after.watertight && after.non_manifold_edges == 0,
+            "{src}: not a closed solid"
+        );
+        assert!(after.volume < before.volume, "{src}: {}", after.volume);
+        for k in 0..3 {
+            assert!(
+                (after.bbox_min[k] - before.bbox_min[k]).abs() < 1e-9,
+                "{src}"
+            );
+            assert!(
+                (after.bbox_max[k] - before.bbox_max[k]).abs() < 1e-9,
+                "{src}"
+            );
+        }
+    }
+}
+
+/// Each convex vertical edge loses 0.02 per unit length; the one concave edge of the notched cube
+/// gains it.
+#[test]
+fn chamfers_on_cut_solids_have_exact_volumes() {
+    for (base, removed) in [
+        ("box(4,4,1) | sub(cyl(r=1, h=3))", 0.08),
+        ("box(2,2,2) | sub(box(2,2,2), at=(1,1,1))", 0.16),
+    ] {
+        let (before, _) = run(&format!("a = {base}")).unwrap();
+        let (after, _) = run(&format!("a = {base} | bevel(vertical, 0.2)")).unwrap();
+        assert!(
+            (before.volume - after.volume - removed).abs() < 1e-9,
+            "{base}: {} -> {}",
+            before.volume,
+            after.volume
+        );
+    }
+}

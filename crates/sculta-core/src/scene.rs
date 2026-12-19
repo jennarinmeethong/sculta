@@ -1285,18 +1285,17 @@ impl Scene {
         self.work_faces = self.work_faces.saturating_add(faces as u64);
         if self.max_work_faces > 0 && self.work_faces > self.max_work_faces {
             return Err(format!(
-                "script exceeds work limit (max_work_faces={})",
-                self.max_work_faces
+                "script exceeds work limit (max_work_faces={}, observed={})",
+                self.max_work_faces, self.work_faces
             ));
         }
-        if self
-            .eval_started
-            .is_some_and(|t| t.elapsed().as_millis() >= u128::from(self.max_eval_ms))
-        {
-            return Err(format!(
-                "script exceeds time limit (max_eval_ms={})",
-                self.max_eval_ms
-            ));
+        if let Some(elapsed) = self.eval_started.map(|t| t.elapsed().as_millis()) {
+            if elapsed >= u128::from(self.max_eval_ms) {
+                return Err(format!(
+                    "script exceeds time limit (max_eval_ms={}, observed={elapsed})",
+                    self.max_eval_ms
+                ));
+            }
         }
         Ok(())
     }

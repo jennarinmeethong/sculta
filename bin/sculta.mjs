@@ -46,7 +46,7 @@ function printHelp() {
       `  --json                Emit machine-readable JSON observation to stdout\n\n` +
       `EXAMPLES:\n` +
       `  sculta eval --scene --out scene.glb --render preview.png scene.sculta\n` +
-      `  sculta spec --topic deform   # also: curves, uv, remesh, scene\n\n` +
+      `  sculta spec --topic deform   # also: curves, uv, remesh, scene, capabilities\n\n` +
       `EXIT CODES:\n` +
       `  0  Success\n` +
       `  1  Script, I/O, or export error\n` +
@@ -128,7 +128,7 @@ async function main() {
       if (a === "--dialect" || a === "-d") {
         dialect = requireVal(args, i++, a, "value (pipe|compact)");
       } else if (a === "--topic" || a === "-t") {
-        topic = requireVal(args, i++, a, "value (deform|curves|uv|remesh|scene)");
+        topic = requireVal(args, i++, a, "value (deform|curves|uv|remesh|scene|capabilities)");
       } else if (a === "--gbnf") {
         gbnf = true;
       } else if (a.startsWith("-")) {

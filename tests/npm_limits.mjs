@@ -57,6 +57,8 @@ const unlimited = results(mcp([many]));
 assert.equal(unlimited[0].isError, false, "no limit by default");
 assert.equal(mcp([box], { SCULTA_MAX_WORK_FACES: "lots" }).status, 2, "a typo must not start an unlimited server");
 assert.equal(only(heavy).expected, 20);
+assert.ok(only(heavy).observed > 20, only(heavy).message);
+assert.equal(only(heavy).unit, "faces");
 assert.equal(only(open).gate, "topology");
 assert.equal(only(typo).gate, null);
 
@@ -86,6 +88,8 @@ if (native) {
   )[0];
   assert.equal(only(slow).code, "RESOURCE_LIMIT", slow.content[0].text);
   assert.equal(only(slow).expected, 1);
+  assert.ok(only(slow).observed >= 1, only(slow).message);
+  assert.equal(only(slow).unit, "ms");
   assert.match(slow.content[0].text, /time limit/);
 } else {
   assert.equal(timed.status, 2, "the WASM server cannot enforce a timeout");

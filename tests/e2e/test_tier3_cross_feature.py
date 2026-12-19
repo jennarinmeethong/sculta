@@ -600,7 +600,7 @@ def t3_11() -> None:
     assert bytes_map["sculta"] == exp_sculta and f"{exp_sculta:,}" in doc
     exp_mcp = h.BASELINE_SIZES["sculta-mcp"]
     assert bytes_map["sculta_mcp"] == exp_mcp and f"{exp_mcp:,}" in doc
-    assert bytes_map["sculta_wasm"] == 1712700 and "1,712,700" in doc
+    assert bytes_map["sculta_wasm"] == 1712972 and "1,712,972" in doc
     assert bytes_map["rag_sqlite"] == 1802240 and "1,802,240" in doc
 
     iso = data["artifacts"]["workspace_isolation"]

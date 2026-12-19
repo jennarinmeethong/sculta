@@ -3256,6 +3256,12 @@ impl<'a> Parser<'a> {
                     .map(|v| v.as_num(&ctx))
                     .transpose()?
                     .unwrap_or(1.0);
+                if !(0.05..=10.0).contains(&scale_end) {
+                    self.scene.push_warning(format!(
+                        "sweep: scale_end={scale_end} clamped to {} (supported range 0.05..=10)",
+                        scale_end.clamp(0.05, 10.0)
+                    ));
+                }
                 let twist_deg = kw
                     .get("twist")
                     .or_else(|| kw.get("twist_deg"))

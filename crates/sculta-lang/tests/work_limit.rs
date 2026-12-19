@@ -67,6 +67,9 @@ fn a_time_budget_stops_and_rolls_back() {
         "b = union([box(1,1,1, at=(3*i,0,0)) for i in range(400)])",
     )
     .expect_err("400 boxes and their union take more than a millisecond");
-    assert!(err.contains("time limit (max_eval_ms=1)"), "{err}");
+    assert!(
+        err.contains("time limit (max_eval_ms=1, observed="),
+        "{err}"
+    );
     assert!(s.part_names().is_empty(), "{err}");
 }

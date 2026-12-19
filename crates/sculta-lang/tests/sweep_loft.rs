@@ -90,3 +90,33 @@ fn unsupported_input_fails_explicitly() {
         assert!(run(&src).is_err(), "must be refused: {src:.80}");
     }
 }
+
+#[test]
+fn a_clamped_sweep_scale_is_reported() {
+    let sweep = |key: &str, value: &str| {
+        let src = format!("a = sweep({SQUARE}, [(0,0,0),(0,0,3)], {key}={value})");
+        let mut s = Scene::new();
+        s.strict_manifold = true;
+        let text = eval_script(&mut s, Dialect::Pipe, &src)
+            .unwrap_or_else(|e| panic!("{src}: {e}"))
+            .text;
+        (
+            MeshInvariants::compute(s.get_part("a").expect("a")).volume,
+            text,
+        )
+    };
+    for (key, asked, used) in [
+        ("scale_end", "100", "10"),
+        ("taper", "100", "10"),
+        ("scale_end", "0.01", "0.05"),
+    ] {
+        let (volume, text) = sweep(key, asked);
+        assert!(
+            text.contains(&format!("sweep: scale_end={asked} clamped to {used}")),
+            "{text}"
+        );
+        let (limit_volume, limit_text) = sweep(key, used);
+        assert!(!limit_text.contains("clamped"), "{limit_text}");
+        assert!((volume - limit_volume).abs() < 1e-9);
+    }
+}

@@ -83,7 +83,7 @@ fn print_help() {
          \n\
          EXAMPLES:\n\
            sculta eval --scene --out scene.glb --render preview.png scene.sculta\n\
-           sculta spec --topic deform     # also: curves, uv, remesh, scene\n\
+           sculta spec --topic deform     # also: curves, uv, remesh, scene, capabilities\n\
          \n\
          EXIT CODES:\n\
            0  Success\n\
@@ -174,7 +174,7 @@ fn main() {
                     "--topic" | "-t" => {
                         if option_value(&args, i).is_none() {
                             eprintln!(
-                                "ERR: --topic requires value (deform|curves|uv|remesh|scene)"
+                                "ERR: --topic requires value (deform|curves|uv|remesh|scene|capabilities)"
                             );
                             process::exit(2);
                         }

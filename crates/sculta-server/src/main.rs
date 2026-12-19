@@ -136,7 +136,7 @@ fn parse_args() -> Config {
                      ENV: SCULTA_BIND, SCULTA_WORKERS, SCULTA_AUTH_TOKEN (optional bearer auth), SCULTA_MAX_WORK_FACES, SCULTA_EVAL_TIMEOUT_MS (optional)\n\
                      ENDPOINTS:\n\
                        GET  /health\n\
-                       GET  /spec[?dialect=compact|gbnf=1|topic=deform|curves|uv|remesh|scene]\n\
+                       GET  /spec[?dialect=compact|gbnf=1|topic=deform|curves|uv|remesh|scene|capabilities]\n\
                        POST /v1/eval\n\
                        POST /v1/process"
                 );

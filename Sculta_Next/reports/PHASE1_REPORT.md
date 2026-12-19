@@ -1,11 +1,10 @@
 # Implementation report — Phase 1 งานค้าง: test ของ sweep/loft, work limit, diagnostics, #802
 
-วันที่: 2026-12-19 | base: `94255a6` (`main`) | สถานะ: commit แล้ว ยังไม่ push (ผลทดสอบข้างล่างบางข้อวัดก่อน commit)
+วันที่: 2026-12-19 | base: `94255a6` (`main`) | สถานะ: รอบ 1–2 commit และ push แล้ว (`3e066a2`, CI ผ่าน 8/8, e2e หลัง commit 222/222); รอบ "งานเล็ก 6 ข้อ" ท้ายรายงาน commit แล้ว ยังไม่ push
 
 ## Approved scope / commit
 - รอบแรก: ชุดตามตาราง Phase 1
 - รอบสอง ("ทำ Phase 1 ที่ค้างต่อ"): ลองแก้ #802 ใน fork (รับเฉพาะการแก้เล็กที่ผ่าน test เดิม), ใช้ขอบเขต plugin แบบ crate เดิม, ยังไม่ทำ Python SDK, ใช้ binaryen ใน Docker ชั่วคราวได้
-- ยังไม่มีคำสั่งให้ commit
 
 ## Changes and affected contracts
 ### 1. Test ของ `sweep` และ `loft`
@@ -100,8 +99,7 @@ Smoke ของ `sculta-server` บน loopback (ด้วยมือ): work li
 ## Known limitations / next approval
 - Work limit และ time limit ตรวจหลังจบแต่ละ operation จึงหยุด Boolean หรือ `array` หนักตัวเดียวกลางคันไม่ได้
 - `diagnostics` มีเฉพาะ MCP `eval`; ยังไม่มีใน CLI และ HTTP server และยังไม่มี `observed` ตาม CONTRACTS.md
-- ข้อความช่วยเหลือของ CLI/server ยังไม่ระบุ topic `capabilities`
-- รอตัดสินใจ: commit และ push; จะส่งผล bisect ไปที่ wrong-nebula/sculta#802 หรือไม่
+- รอตัดสินใจ: จะส่งผล bisect ไปที่ wrong-nebula/sculta#802 หรือไม่
 
 ## ผลบน Linux (2026-12-19)
 
@@ -136,3 +134,23 @@ e2e 11 ข้อที่ไม่ผ่าน:
 pin Linux ไม่ตรงตั้งแต่ `main` แล้ว จึงไม่ได้แก้ค่า
 
 วิธีรัน node: มีเฉพาะ image Alpine จึง mount glibc จาก rust image ให้ binary native ทำงาน
+
+## รอบ 3: งานเล็ก 6 ข้อ (2026-12-19, base `3e066a2`)
+
+1. `sweep` เตือนเมื่อ `scale_end`/`taper` ถูก clamp เป็น [0.05, 10]; รูปทรงไม่เปลี่ยน
+2. diagnostics เพิ่ม `observed` และ `unit` (`faces` หรือ `ms`) สำหรับ work/time limit. ข้อความ error เปลี่ยนแบบเพิ่มท้าย: `(max_work_faces=N, observed=M)`. ค่า `observed` ของ time limit ต่างกันได้ในแต่ละรอบ
+3. test fillet/chamfer หลัง union (เท่ากับกล่องชิ้นเดียว), บนทรงกระบอก และบนชิ้นที่ถูกตัด (chamfer แนวตั้งตรงกับปริมาตรคำนวณมือ); ไม่พบข้อบกพร่อง ไม่ได้แก้ kernel. ยังไม่ครอบคลุมขอบโค้งระหว่างผิวโค้งสองผิว
+4. ข้อความช่วยเหลือ CLI/server/npm/WASM ระบุ topic `capabilities`
+5. pin ใหม่: Linux (`rust:1-bookworm`, rustc 1.100.1) `sculta` 4,119,256 / `sculta-mcp` 4,134,856; Windows 4,670,464 / 4,737,024; WASM 1,712,972 (`wasm-opt` 108 ใน container ชั่วคราว ไม่พบ path ของเครื่อง)
+6. หัวรายงานอัปเดตแล้ว
+
+ผลทดสอบ:
+
+| รายการ | Windows | Linux (Docker) |
+|---|---|---|
+| fmt / clippy `-D warnings` | ผ่าน / ผ่าน | clippy ผ่าน |
+| test คำสั่งเดียวกับ CI | 698 ผ่าน, 0 fail, 2 ignored | 699 ผ่าน, 0 fail, 2 ignored |
+| npm (ทั้ง npm และ native) | ผ่าน (ไม่ได้รัน `npm_smoke`) | ผ่านครบรวม `npm_smoke` |
+| e2e (ก่อน commit) | 221/222: `T2-13-2` เพราะยังไม่ commit | 213/222: ไม่มี `tiktoken` 8 ข้อ และ `T2-13-2` เพราะยังไม่ commit |
+
+ค้างอยู่: path ของ `sweep` จำกัด 256 จุดเฉพาะเมื่อใช้ twist/scale_end; capability registry, incremental evaluation, การยกเลิกงาน, audit semantic edits/batch, #802, Python SDK

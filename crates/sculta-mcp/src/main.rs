@@ -71,7 +71,8 @@ fn script_diagnostics(message: &str) -> Value {
             .parse::<u64>()
             .ok()
     });
-    // `gate` is the SPEC validation gate that failed; `expected` is the limit that was exceeded.
+    // `gate` is the SPEC validation gate that failed. For a limit, `expected` is the limit,
+    // `observed` the value that exceeded it, both in `unit`.
     let gate = part.map(|_| {
         if message.contains("SCULTA_BOOLEAN_APPROXIMATE") {
             "dimensional"
@@ -79,16 +80,30 @@ fn script_diagnostics(message: &str) -> Value {
             "topology"
         }
     });
-    let expected = (code == "RESOURCE_LIMIT")
-        .then(|| {
-            let (_, value) = message.split_once("(max_")?.1.split_once('=')?;
-            value.split(')').next()?.parse::<u64>().ok()
-        })
-        .flatten();
+    let number_after = |key: &str| {
+        let (_, rest) = message
+            .split_once(key)
+            .filter(|_| code == "RESOURCE_LIMIT")?;
+        rest.split(|c: char| !c.is_ascii_digit())
+            .next()?
+            .parse::<u64>()
+            .ok()
+    };
+    let expected = number_after("(max_work_faces=").or_else(|| number_after("(max_eval_ms="));
+    let observed = number_after(", observed=");
+    let unit = observed.map(|_| {
+        if message.contains("(max_eval_ms=") {
+            "ms"
+        } else {
+            "faces"
+        }
+    });
     json!({ "diagnostics": [{
         "code": code,
         "gate": gate,
         "expected": expected,
+        "observed": observed,
+        "unit": unit,
         "severity": "error",
         "message": message,
         "entity_ids": part.into_iter().collect::<Vec<_>>(),
