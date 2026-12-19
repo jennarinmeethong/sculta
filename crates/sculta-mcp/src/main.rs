@@ -164,6 +164,7 @@ fn tools_schema() -> Value {
                 "type": "object",
                 "properties": {
                     "code": { "type": "string" },
+                    "expected_revision": { "type": "integer" },
                     "strict": { "type": "boolean" },
                     "repair": { "type": "integer", "description": "Weld-repair iterations under strict (heals seam cracks instead of rollback)." },
                     "out": { "type": "array", "items": { "type": "string" }, "description": "Export/render paths (.png returns inline)." },
@@ -199,6 +200,7 @@ fn tools_schema() -> Value {
                 "type": "object",
                 "properties": {
                     "action": { "type": "string", "enum": ["checkpoint", "rollback", "undo", "reset"] },
+                    "expected_revision": { "type": "integer" },
                     "tag": { "type": "string" }
                 },
                 "required": ["action"]
@@ -592,11 +594,19 @@ const TOOL_ARGUMENTS: &[(&str, &[&str])] = &[
     (
         "eval",
         &[
-            "code", "out", "part", "repair", "scene", "size", "strict", "view",
+            "code",
+            "expected_revision",
+            "out",
+            "part",
+            "repair",
+            "scene",
+            "size",
+            "strict",
+            "view",
         ],
     ),
     ("inspect", &["json", "lint", "part", "topic"]),
-    ("tx", &["action", "tag"]),
+    ("tx", &["action", "expected_revision", "tag"]),
     (
         "export",
         &["part", "path", "paths", "scene", "size", "view"],
@@ -621,6 +631,36 @@ fn check_known_arguments(name: &str, args: &Value) -> Result<(), String> {
     }
 }
 
+/// Refuse an `eval` or `tx` written against an older scene, before anything changes.
+fn check_revision(
+    scene: &Scene,
+    name: &str,
+    args: &Value,
+    diagnostics: &mut Option<Value>,
+) -> Result<(), String> {
+    let expected = opt_arg(args, "expected_revision", "a non-negative integer", |v| {
+        v.as_f64().filter(|n| *n >= 0.0 && n.fract() == 0.0)
+    })?;
+    let current = scene.revision();
+    let Some(expected) = expected.map(|n| n as u64).filter(|n| *n != current) else {
+        return Ok(());
+    };
+    let message =
+        format!("ERR: {name}: stale revision (expected_revision={expected}, current={current})");
+    *diagnostics = Some(json!({ "diagnostics": [{
+        "code": "STALE_REVISION",
+        "gate": null,
+        "expected": expected,
+        "observed": current,
+        "unit": null,
+        "severity": "error",
+        "message": message,
+        "entity_ids": [],
+        "line": null,
+    }] }));
+    Err(message)
+}
+
 fn handle_tool_call_result(
     scene: &mut Scene,
     name: &str,
@@ -631,6 +671,7 @@ fn handle_tool_call_result(
         return Err("ERR: tool arguments must be an object".into());
     }
     check_known_arguments(name, args)?;
+    check_revision(scene, name, args, diagnostics)?;
     match name {
         "eval" => {
             let code = args
@@ -737,6 +778,7 @@ fn handle_tool_call_result(
                     .map_err(|e| format!("ERR: {e}"))?,
                 "reset" => {
                     // A fresh scene keeps the --root limit on load()/import().
+                    let revision = scene.revision();
                     let roots = scene.fs_import_roots().to_vec();
                     let allow = scene.allow_fs_import;
                     let (max_work_faces, max_eval_ms) = (scene.max_work_faces, scene.max_eval_ms);
@@ -745,6 +787,7 @@ fn handle_tool_call_result(
                     scene.max_eval_ms = max_eval_ms;
                     scene.set_fs_import_roots(roots);
                     scene.allow_fs_import = allow;
+                    scene.continue_revision(revision);
                     "OK scene reset".into()
                 }
                 _ => {
@@ -1006,6 +1049,19 @@ fn main() {
             }
         };
 
+        // Arrays (JSON-RPC batches) and scalars have no id to answer, so say so.
+        if !req.is_object() {
+            let err = json!({
+                "jsonrpc": "2.0",
+                "id": null,
+                "error": { "code": -32600, "message": "invalid request: send one JSON-RPC object per line (batches are not supported)" }
+            });
+            if !write_line(&stdout, &err) {
+                break;
+            }
+            continue;
+        }
+
         // Notifications have no id -> no response
         let Some(id) = req.get("id").cloned() else {
             continue;
@@ -1116,6 +1172,137 @@ mod tests {
         scene.max_eval_ms = 5;
         handle_tool_call(&mut scene, "tx", &json!({ "action": "reset" }));
         assert_eq!(scene.max_eval_ms, 5);
+    }
+
+    fn call(scene: &mut Scene, name: &str, args: Value) -> ToolCallResult {
+        handle_tool_call(scene, name, &args)
+    }
+
+    #[test]
+    fn a_failed_multi_statement_eval_changes_nothing() {
+        let mut scene = Scene::new();
+        call(&mut scene, "eval", json!({ "code": "a = box(1,1,1)" }));
+        let revision = scene.revision();
+        for strict in [true, false] {
+            let code = "k = 5\nb = box(2,2,2)\ndel(\"a\")\nc = nope()";
+            let r = call(
+                &mut scene,
+                "eval",
+                json!({ "code": code, "strict": strict }),
+            );
+            assert!(r.is_error, "{}", r.text);
+            assert_eq!(scene.part_names(), ["a"]);
+            assert_eq!(scene.revision(), revision);
+            let r = call(&mut scene, "eval", json!({ "code": "d = box(k,1,1)" }));
+            assert!(r.is_error, "scalar k survived: {}", r.text);
+        }
+        // The only undo step is still the first eval.
+        assert!(!call(&mut scene, "tx", json!({ "action": "undo" })).is_error);
+        assert!(scene.part_names().is_empty());
+        assert!(call(&mut scene, "tx", json!({ "action": "undo" })).is_error);
+    }
+
+    #[test]
+    fn a_failed_eval_discards_its_checkpoints() {
+        let mut scene = Scene::new();
+        let code = "a = box(1,1,1)\ncheckpoint(\"x\")\nb = nope()";
+        assert!(call(&mut scene, "eval", json!({ "code": code })).is_error);
+        let r = call(
+            &mut scene,
+            "tx",
+            json!({ "action": "rollback", "tag": "x" }),
+        );
+        assert!(
+            r.is_error && r.text.contains("unknown checkpoint"),
+            "{}",
+            r.text
+        );
+    }
+
+    #[test]
+    fn editing_a_missing_name_is_an_error() {
+        let mut scene = Scene::new();
+        call(&mut scene, "eval", json!({ "code": "a = box(1,1,1)" }));
+        let revision = scene.revision();
+        for (tool, args) in [
+            ("eval", json!({ "code": "del(\"zz\")" })),
+            ("eval", json!({ "code": "zz = zz | move(1,0,0)" })),
+            ("eval", json!({ "code": "a = a | bevel(\"nosuch\", 0.1)" })),
+            ("tx", json!({ "action": "rollback", "tag": "zz" })),
+            ("inspect", json!({ "part": "zz" })),
+        ] {
+            let r = call(&mut scene, tool, args);
+            assert!(r.is_error, "{tool}: {}", r.text);
+        }
+        assert_eq!(scene.revision(), revision);
+    }
+
+    #[test]
+    fn undo_keeps_the_last_64_evals() {
+        let mut scene = Scene::new();
+        for i in 0..70 {
+            call(&mut scene, "eval", json!({ "code": format!("k = {i}") }));
+        }
+        let undone = (0..70)
+            .take_while(|_| !call(&mut scene, "tx", json!({ "action": "undo" })).is_error)
+            .count();
+        assert_eq!(undone, 64);
+    }
+
+    #[test]
+    fn a_stale_revision_changes_nothing() {
+        let mut scene = Scene::new();
+        let first = json!({ "code": "a = box(1,1,1)", "expected_revision": 0 });
+        assert!(!call(&mut scene, "eval", first.clone()).is_error);
+        let current = scene.revision();
+        for (tool, args) in [
+            ("eval", first),
+            ("tx", json!({ "action": "undo", "expected_revision": 0 })),
+            ("tx", json!({ "action": "reset", "expected_revision": 0 })),
+        ] {
+            let r = call(&mut scene, tool, args);
+            assert!(
+                r.is_error && r.text.contains("stale revision"),
+                "{}",
+                r.text
+            );
+            let d = &r.diagnostics.unwrap()["diagnostics"][0];
+            assert_eq!(d["code"], "STALE_REVISION");
+            assert_eq!(d["observed"], current);
+        }
+        assert_eq!(scene.part_names(), ["a"]);
+        assert_eq!(scene.revision(), current);
+        let undo = json!({ "action": "undo", "expected_revision": current });
+        assert!(!call(&mut scene, "tx", undo).is_error);
+        let bad = json!({ "code": "b = box(1,1,1)", "expected_revision": -1 });
+        assert!(call(&mut scene, "eval", bad).is_error);
+    }
+
+    #[test]
+    fn the_revision_rises_for_scalar_edits_and_across_reset() {
+        let mut scene = Scene::new();
+        call(&mut scene, "eval", json!({ "code": "k = 1" }));
+        assert_eq!(scene.revision(), 1);
+        call(&mut scene, "eval", json!({ "code": "k = 1" }));
+        assert_eq!(scene.revision(), 1, "nothing changed");
+        call(&mut scene, "eval", json!({ "code": "k = 2" }));
+        assert_eq!(scene.revision(), 2);
+        call(&mut scene, "tx", json!({ "action": "reset" }));
+        assert_eq!(scene.revision(), 3);
+    }
+
+    #[test]
+    fn a_failed_export_reports_that_the_eval_was_kept() {
+        let dir = std::env::temp_dir().join(format!("sculta-audit-{}", std::process::id()));
+        let blocked = dir.join("blocked.stl");
+        std::fs::create_dir_all(&blocked).unwrap();
+        let mut scene = Scene::new();
+        let args = json!({ "code": "a = box(1,1,1)", "out": [blocked.to_str().unwrap()] });
+        let r = call(&mut scene, "eval", args);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(r.is_error, "{}", r.text);
+        assert!(r.text.contains("after eval succeeded"), "{}", r.text);
+        assert_eq!(scene.part_names(), ["a"]);
     }
 
     #[test]
@@ -1476,7 +1663,7 @@ mod tests {
         );
         assert_eq!(
             r.text,
-            "ERR: eval: unknown argument 'stirct' (valid: code, out, part, repair, scene, size, strict, view)"
+            "ERR: eval: unknown argument 'stirct' (valid: code, expected_revision, out, part, repair, scene, size, strict, view)"
         );
         assert_eq!(scene.part_names().len(), 1);
         let r = handle_tool_call(&mut scene, "inspect", &json!({ "lnit": true }));
@@ -1491,7 +1678,7 @@ mod tests {
         );
         assert_eq!(
             r.text,
-            "ERR: tx: unknown argument 'name' (valid: action, tag)"
+            "ERR: tx: unknown argument 'name' (valid: action, expected_revision, tag)"
         );
         assert!(
             scene.rollback_latest().is_err(),

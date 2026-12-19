@@ -58,6 +58,28 @@ function scriptDiagnostics(message) {
   };
 }
 
+// Refuse an `eval` or `tx` written against an older scene, before anything changes.
+function staleRevision(session, name, args) {
+  if (name !== "eval" && name !== "tx") return null;
+  const expected = optArg(args, "expected_revision", "count");
+  if (expected === null || expected === undefined) return null;
+  const current = session.syncStatus().rev;
+  if (expected === current) return null;
+  const message = `ERR: ${name}: stale revision (expected_revision=${expected}, current=${current})`;
+  const diagnostic = {
+    code: "STALE_REVISION",
+    gate: null,
+    expected,
+    observed: current,
+    unit: null,
+    severity: "error",
+    message,
+    entity_ids: [],
+    line: null,
+  };
+  return [true, message, [], { diagnostics: [diagnostic] }];
+}
+
 function openSession(engine) {
   const session = engine.createSession();
   session.setWorkLimit(MAX_WORK_FACES);
@@ -73,6 +95,7 @@ function buildToolsSchema(specPipe) {
         type: "object",
         properties: {
           code: { type: "string" },
+          expected_revision: { type: "integer" },
           strict: { type: "boolean" },
           repair: { type: "integer", description: "Weld-repair iterations under strict (heals seam cracks instead of rollback)." },
           out: {
@@ -115,6 +138,7 @@ function buildToolsSchema(specPipe) {
         type: "object",
         properties: {
           action: { type: "string", enum: ["checkpoint", "rollback", "undo", "reset"] },
+          expected_revision: { type: "integer" },
           tag: { type: "string" },
         },
         required: ["action"],
@@ -479,6 +503,8 @@ function unknownArgumentError(tools, name, args) {
 
 async function handleToolCall(engine, session, name, args) {
   try {
+    const stale = staleRevision(session, name, args);
+    if (stale) return stale;
     if (name === "eval") {
       if (typeof args?.code !== "string") {
         return [true, "ERR: missing 'code' string", []];
@@ -651,7 +677,17 @@ async function runServer() {
       continue;
     }
 
-    if (!req || typeof req !== "object" || Array.isArray(req)) continue;
+    if (!req || typeof req !== "object" || Array.isArray(req)) {
+      send({
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message: "invalid request: send one JSON-RPC object per line (batches are not supported)",
+        },
+      });
+      continue;
+    }
     if (req.id === undefined) continue;
     const { id, method } = req;
 

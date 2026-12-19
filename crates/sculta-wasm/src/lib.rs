@@ -516,7 +516,9 @@ pub unsafe extern "C" fn sculta_session_tx(
                 .map_err(|e| e.to_string()),
             "reset" => {
                 let max_work_faces = scene.max_work_faces;
+                let revision = scene.revision();
                 *scene = Scene::new();
+                scene.continue_revision(revision);
                 scene.allow_fs_import = false;
                 scene.max_work_faces = max_work_faces;
                 Ok("OK scene reset".into())

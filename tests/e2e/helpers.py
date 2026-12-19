@@ -33,14 +33,14 @@ CRATES_DIR = REPO_ROOT / "crates"
 # the wasm blob is deterministic across platforms. Non-Windows falls back to Linux pins.
 # Linux pins: rust:1-bookworm image (rustc 1.100.1), `cargo build --locked --release`.
 _BASELINE_SIZES_LINUX = {
-    "sculta": 4119256,
-    "sculta-mcp": 4134856,
-    "wasm": 1712972,
+    "sculta": 4119288,
+    "sculta-mcp": 4139896,
+    "wasm": 1712996,
 }
 _BASELINE_SIZES_WINDOWS = {
     "sculta": 4670464,
-    "sculta-mcp": 4737024,
-    "wasm": 1712972,
+    "sculta-mcp": 4724224,
+    "wasm": 1712996,
 }
 BASELINE_SIZES = _BASELINE_SIZES_WINDOWS if platform.system() == "Windows" else _BASELINE_SIZES_LINUX
 

@@ -1,6 +1,6 @@
 # Implementation report — Phase 1 งานค้าง: test ของ sweep/loft, work limit, diagnostics, #802
 
-วันที่: 2026-12-19 | base: `94255a6` (`main`) | สถานะ: รอบ 1–2 commit และ push แล้ว (`3e066a2`, CI ผ่าน 8/8, e2e หลัง commit 222/222); รอบ "งานเล็ก 6 ข้อ" ท้ายรายงาน commit แล้ว ยังไม่ push
+วันที่: 2026-12-19 | base: `94255a6` (`main`) | สถานะ: รอบ 1–2 commit และ push แล้ว (`3e066a2`, CI ผ่าน 8/8, e2e หลัง commit 222/222); รอบ "งานเล็ก 6 ข้อ" ท้ายรายงาน commit และ push แล้ว (`51eb36d`, CI ผ่าน 8/8)
 
 ## Approved scope / commit
 - รอบแรก: ชุดตามตาราง Phase 1
@@ -81,7 +81,7 @@ Smoke ของ `sculta-server` บน loopback (ด้วยมือ): work li
 ## สิ่งที่ยังค้างใน Phase 1
 - 01: capability registry เต็มรูป (ตอนนี้รายชื่อ export เขียนด้วยมือ), incremental evaluation
 - 02: #802; audit fillet/chamfer ครอบคลุมเฉพาะกล่อง ยังไม่ครอบคลุมผิวโค้งหรือผลจาก Boolean
-- 05: Python SDK (ตกลงเลื่อน), semantic edits และ batch operations ไม่ได้ audit, `observed` ใน diagnostics
+- 05: Python SDK (ตกลงเลื่อน), semantic edits และ batch operations audit แล้ว (ดู `EDIT_BATCH_AUDIT.md`)
 - 15: ไม่มีการยกเลิกงาน และหยุด operation หนักตัวเดียวกลางคันไม่ได้
 
 ## Findings

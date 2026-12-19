@@ -1060,9 +1060,9 @@ section(flange, 0.0)
   const argTexts = argResps.slice(2, 6).map((r) => [r.result.isError, r.result.content[0].text]);
   assert.deepEqual(argTexts, [
     [true, "ERR: export: unknown argument 'camera' (valid: part, path, paths, scene, size, view)"],
-    [true, "ERR: eval: unknown argument 'stirct' (valid: code, out, part, repair, scene, size, strict, view)"],
+    [true, "ERR: eval: unknown argument 'stirct' (valid: code, expected_revision, out, part, repair, scene, size, strict, view)"],
     [true, "ERR: inspect: unknown argument 'lnit' (valid: json, lint, part, topic)"],
-    [true, "ERR: tx: unknown argument 'name' (valid: action, tag)"],
+    [true, "ERR: tx: unknown argument 'name' (valid: action, expected_revision, tag)"],
   ]);
   assert.ok(!existsSync(argCam), "a refused export must not write");
   assert.ok(argResps[6].result.content[0].text.includes("parts=1"), argResps[6].result.content[0].text);

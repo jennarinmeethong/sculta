@@ -310,6 +310,12 @@ impl Scene {
         self.revision
     }
 
+    /// Keep the counter rising when a reset replaces a scene that was at `previous`, so a
+    /// revision number is never handed out twice in one session.
+    pub fn continue_revision(&mut self, previous: u64) {
+        self.revision = previous + 1;
+    }
+
     /// Change the model unit as a standalone, undoable edit.
     pub fn set_unit(&mut self, unit: Unit) {
         if self.unit != unit {
@@ -1326,7 +1332,8 @@ impl Scene {
             || settings_changed
             || self.scalars != baseline.scalars;
 
-        if self.revision > tx.pre_revision || settings_changed {
+        // `edits` covers a scalar-only eval, which no mesh operation counts.
+        if self.revision > tx.pre_revision || edits {
             self.revision = tx.pre_revision + 1;
         }
         // Queries and standalone undo calls leave no new frame. An edit
