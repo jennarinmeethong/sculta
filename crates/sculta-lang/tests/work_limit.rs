@@ -287,6 +287,10 @@ fn a_swept_bevel_stops_promptly_and_rolls_back() {
         let took = start.elapsed();
         stops += 1;
         assert!(
+            err.starts_with("line 1: script exceeds time limit"),
+            "{err}"
+        );
+        assert!(
             took.as_millis() < 3000,
             "limit {limit} stopped after {took:?}"
         );
