@@ -1,6 +1,6 @@
 # Implementation report — เก็บงานค้าง Phase 1, `sculta-cad` `-32600`, #802
 
-วันที่: 2026-12-20 | base: `b06c0b1` (`main`) | สถานะ: **ยังไม่ commit**
+วันที่: 2026-12-20 | base: `b06c0b1` (`main`) | แก้ไข: 2026-12-21 | สถานะ: **commit ในเครื่อง ยังไม่ push**
 
 ## Approved scope
 `sculta-cad` ตอบ `-32600`, ลองตามคอมเมนต์ใน #802 และเก็บงานค้าง Phase 1 (Python SDK ยังเลื่อนตามที่ตกลงไว้)
@@ -10,14 +10,17 @@
 |---|---|---|
 | `sculta-cad --mcp` | บรรทัดที่ไม่ใช่ JSON object ได้ `-32600` | `sculta-cad/src/mcp.rs`, `tests/stdio_requests.rs` |
 | `sweep` | เลิกจำกัด 256 จุดเมื่อใช้ `twist`/`scale_end` ให้ตรงกับ `sweep` ปกติ (`tube` ยังจำกัด 256) | `sculta-core/src/curves.rs` |
-| fillet ผิวโค้งชนผิวโค้ง | เพิ่ม test ว่าผลยังเป็นของแข็งปิด ไม่ได้พิสูจน์ว่าได้ fillet ขนาดที่สั่ง: `bevel(sharp,0.03)` บนทรงกระบอกตัดกันถูก clamp เหลือ 0.0004 (union) และ 0.0043 (cut); `between(side,side)` บนคู่นั้นถูกปฏิเสธ (folds faces); ไม่แก้ kernel | `fillet_chamfer_selectors.rs` |
+| fillet ผิวโค้งชนผิวโค้ง | เมื่อวิธีเดิมต้อง clamp หรือปฏิเสธ จะกวาด tool ตามแนวขอบแล้วทำ Boolean: `bevel(sharp,0.03)` บนทรงกระบอกตัดกันได้เต็ม 0.03 ทั้ง union (เดิม 0.0004) และ cut (เดิม 0.0043) | `sculta-core/src/bevel_sweep.rs`, `fillet_chamfer_selectors.rs` |
 | diagnostics | `sculta eval --json` (native, npm) และ `sculta-server` `/eval` ที่ล้มมี `diagnostics[]` เพิ่ม; ข้อความเดิมไม่เปลี่ยน | `sculta-lang/src/diagnostics.rs`, `lib/diagnostics.mjs` |
 | capability registry | รายชื่อ export มาจากตารางของ exporter (ลำดับในข้อความเปลี่ยน) | `export.rs`, `sculta-lang/src/lib.rs` |
-| ยกเลิกกลางคัน | time limit และ `notifications/cancelled` หยุดใน Boolean และ `array`/`radial` แล้ว rollback; cancel มีเฉพาะ native MCP | `sculta-core/src/cancel.rs`, `sculta-mcp/src/main.rs` |
+| ยกเลิกกลางคัน | time limit และ `notifications/cancelled` หยุดภายใน operation หนักทุกตัว, rollback และบอก `line N:`; ใช้ได้เฉพาะ native | `sculta-core/src/cancel.rs`, `sculta-mcp/src/main.rs` |
 | revision ของ npm | ต่อจากเดิมหลัง WASM เริ่มใหม่ (WASM export และ `continueRevision` ใหม่) | `sculta-wasm`, `lib/edge.mjs`, `bin/sculta-mcp.mjs` |
 
-ข้อจำกัด: operation หนักอื่น (เช่น `bevel`, `remesh`) ยังหยุดกลางคันไม่ได้; work limit ยังตรวจหลังจบ operation เหมือนเดิม
-เมื่อ time limit หยุดกลาง operation ข้อความจะไม่มี `line N:` (`diagnostics.line` เป็น `null`)
+ข้อจำกัดที่เหลือ:
+- หยุดกลางคันไม่ครอบคลุมการเขียนไฟล์ export และการ render ภาพหลัง script จบ; work limit ยังตรวจหลังจบ operation
+- npm/WASM ยังหยุดกลางคันไม่ได้ ต้นแบบที่ย้าย WASM ไป worker thread แล้วคืน memory หลังหยุดใช้ได้ แต่ต้องเปลี่ยนสัญญาเดิมที่ปฏิเสธ `SCULTA_EVAL_TIMEOUT_MS` จึงยังไม่ทำ
+- fillet ที่แนวรอยต่อพบขอบอื่นที่เลือกไว้เป็นมุม และแนวที่สลับนูน/เว้า ยังถูก clamp แบบเดิม; `between(side,side)` เลือกได้เพียงบางส่วนของรอยต่อ ให้ใช้ `sharp` หรือ `seam`
+- fillet แบบกวาดใช้เวลาเพิ่มราว 30–60 ms และได้ face ราวสองเท่า; ผลของ `bevel` ที่เคยถูก clamp อาจกว้างขึ้นจากเดิม (1,092 script ที่ไม่เคยถูก clamp ให้ผลเหมือนเดิมทุกตัว)
 
 ## #802 — แก้แล้ว
 - สาเหตุ: ทรงกลมรัศมีเท่าทรงกระบอกทำให้ผลมีผิวสองแผ่นสัมผัสกัน ตาข่ายถูกต้องจนถึงขั้นเก็บกวาด แต่ `simplify_coplanar_mesh` ยุบจุดสัมผัสฝั่งผนังทิ้งฝั่งเดียว จุดของฝั่งโพรงจึงไปอยู่กลาง face ของผนัง และ strict mode มองว่าผิวตัดกันแล้ว rollback
@@ -42,24 +45,31 @@
 - ข้อเสนอ: (ข) ยังไม่มีการวัดว่า workload จริงส่งคำสั่งซ้ำบ่อยแค่ไหน (ตัวอย่างเล็ก: sphere + cut + bevel ใช้ราว 16 ms)
 
 ## Tests executed
+รันที่ commit `4a6bee9`
+
 | รายการ | Windows | Linux (Docker, `rust:1-bookworm`) |
 |---|---|---|
 | clippy `-D warnings` / fmt | ผ่าน / ผ่าน | clippy ผ่าน |
-| test คำสั่งเดียวกับ CI | 720 ผ่าน, 0 fail, 0 ignored | 721 ผ่าน, 0 fail, 0 ignored |
-| `tests/*.mjs` | ผ่าน ยกเว้น `npm_smoke` หยุดที่ symlink `EPERM` (ข้อจำกัดเดิม); `npm_docs_examples` ต้องรันจาก PowerShell เพราะ `tar` ของ Git Bash | ผ่าน (`npm_docs_examples` หลังติดตั้ง `npm`) |
-| e2e หลัง re-pin | 221/222 | 221/222 |
+| test คำสั่งเดียวกับ CI | 727 ผ่าน, 0 fail, 0 ignored | 728 ผ่าน, 0 fail, 0 ignored |
+| fuzz 10,000 operation | ผ่าน | ไม่ได้รัน |
+| `tests/*.mjs` (WASM และ native) | ผ่านทั้ง 7 ไฟล์ | ผ่านทั้ง 7 ไฟล์ |
+| e2e | 221/222 | 220/222 |
+| tear tests | ไม่ได้รัน | 91/91 ไฟล์ × 100 รอบ |
+| coverage (เกณฑ์ 85%) | ไม่ได้รัน | 89.27% ของบรรทัด |
+| OCCT STEP | ไม่ได้รัน | ผ่านทั้งชุด |
+| `cargo audit` | ไม่ได้รัน | ไม่พบช่องโหว่ (22 dependencies) |
+| Docker image build | - | ผ่าน (12,953,827 bytes) |
 
-- e2e ที่เหลือคือ `T2-13-2` เพราะ core crates ยังไม่ commit
-- หลังแก้ #802 รันชุดเต็มใหม่ทั้งสองระบบ (รวม `a_stopped_operation_leaves_no_trace`) และ fuzz 10,000 operation บน Windows ผ่าน
-- ลองเส้นทางกู้คืนของ npm ด้วยการจำลอง trap ในสำเนาชั่วคราว: revision เดินต่อ `r2` → `r3`; ไม่มี test อัตโนมัติ
-- ไม่ได้รัน: tear tests ชุดอื่น, `cargo audit`, coverage, OCCT STEP และ Docker image build (ให้ CI ตรวจ)
+- e2e ที่ล้มทั้งสองระบบคือ `T2-13-2` (core crates ต้องตรงกับ `main`) เพราะงานยังไม่รวมเข้า `main`; บน Linux `T2-13-1` ล้มด้วยเพราะ clone ที่ใช้ทดสอบไม่มี branch `main` (ข้อนี้ผ่านบน Windows)
+- `npm_smoke` และ `npm_docs_examples` แก้ให้รันบน Windows ได้แล้ว (junction แทน symlink, launcher แทนสคริปต์ `#!`, `tar` ด้วย path สัมพัทธ์)
+- เส้นทางกู้คืนของ npm หลัง trap ลองด้วยการจำลองเท่านั้น ไม่มี test อัตโนมัติ
 
 ## Baseline (re-pin แล้ว ต้องการการยอมรับ)
 | bytes | ก่อน | หลัง |
 |---|---|---|
-| `sculta` Windows / Linux | 4,670,464 / 4,119,288 | 4,701,696 / 4,143,912 |
-| `sculta-mcp` Windows / Linux | 4,724,224 / 4,139,896 | 4,801,536 / 4,187,560 |
-| `wasm/sculta.wasm` | 1,712,996 | 1,715,658 |
+| `sculta` Windows / Linux | 4,670,464 / 4,119,288 | 4,843,008 / 4,275,680 |
+| `sculta-mcp` Windows / Linux | 4,724,224 / 4,139,896 | 4,942,848 / 4,319,472 |
+| `wasm/sculta.wasm` | 1,712,996 | 1,741,179 |
 
 `tools/list` ไม่เปลี่ยน (1,179 `o200k_base` tokens)
 
