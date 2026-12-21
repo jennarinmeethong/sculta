@@ -1,0 +1,67 @@
+# Implementation report — เก็บงานค้าง Phase 1, `sculta-cad` `-32600`, #802
+
+วันที่: 2026-12-20 | base: `b06c0b1` (`main`) | สถานะ: **ยังไม่ commit**
+
+## Approved scope
+`sculta-cad` ตอบ `-32600`, ลองตามคอมเมนต์ใน #802 และเก็บงานค้าง Phase 1 (Python SDK ยังเลื่อนตามที่ตกลงไว้)
+
+## Changes and affected contracts
+| งาน | ผล | ไฟล์หลัก |
+|---|---|---|
+| `sculta-cad --mcp` | บรรทัดที่ไม่ใช่ JSON object ได้ `-32600` | `sculta-cad/src/mcp.rs`, `tests/stdio_requests.rs` |
+| `sweep` | เลิกจำกัด 256 จุดเมื่อใช้ `twist`/`scale_end` ให้ตรงกับ `sweep` ปกติ (`tube` ยังจำกัด 256) | `sculta-core/src/curves.rs` |
+| fillet ผิวโค้งชนผิวโค้ง | เพิ่ม test ว่าผลยังเป็นของแข็งปิด ไม่ได้พิสูจน์ว่าได้ fillet ขนาดที่สั่ง: `bevel(sharp,0.03)` บนทรงกระบอกตัดกันถูก clamp เหลือ 0.0004 (union) และ 0.0043 (cut); `between(side,side)` บนคู่นั้นถูกปฏิเสธ (folds faces); ไม่แก้ kernel | `fillet_chamfer_selectors.rs` |
+| diagnostics | `sculta eval --json` (native, npm) และ `sculta-server` `/eval` ที่ล้มมี `diagnostics[]` เพิ่ม; ข้อความเดิมไม่เปลี่ยน | `sculta-lang/src/diagnostics.rs`, `lib/diagnostics.mjs` |
+| capability registry | รายชื่อ export มาจากตารางของ exporter (ลำดับในข้อความเปลี่ยน) | `export.rs`, `sculta-lang/src/lib.rs` |
+| ยกเลิกกลางคัน | time limit และ `notifications/cancelled` หยุดใน Boolean และ `array`/`radial` แล้ว rollback; cancel มีเฉพาะ native MCP | `sculta-core/src/cancel.rs`, `sculta-mcp/src/main.rs` |
+| revision ของ npm | ต่อจากเดิมหลัง WASM เริ่มใหม่ (WASM export และ `continueRevision` ใหม่) | `sculta-wasm`, `lib/edge.mjs`, `bin/sculta-mcp.mjs` |
+
+ข้อจำกัด: operation หนักอื่น (เช่น `bevel`, `remesh`) ยังหยุดกลางคันไม่ได้; work limit ยังตรวจหลังจบ operation เหมือนเดิม
+เมื่อ time limit หยุดกลาง operation ข้อความจะไม่มี `line N:` (`diagnostics.line` เป็น `null`)
+
+## #802 — แก้แล้ว
+- สาเหตุ: ทรงกลมรัศมีเท่าทรงกระบอกทำให้ผลมีผิวสองแผ่นสัมผัสกัน ตาข่ายถูกต้องจนถึงขั้นเก็บกวาด แต่ `simplify_coplanar_mesh` ยุบจุดสัมผัสฝั่งผนังทิ้งฝั่งเดียว จุดของฝั่งโพรงจึงไปอยู่กลาง face ของผนัง และ strict mode มองว่าผิวตัดกันแล้ว rollback
+- การแก้ (`boolean.rs`): ถ้าการเก็บกวาดปกติได้ผลที่ตัดตัวเองและมีจุดซ้อนตำแหน่ง ให้ทำใหม่โดยไม่ยุบจุดเหล่านั้น ใช้ผลใหม่เมื่อผ่านทั้ง manifold และ self-intersection เท่านั้น
+- ทดลอง r = 0.499/0.5/0.501, แกนทรงกระบอก Z/X/Y, หมุนทรงกลม 7 แบบ รวม 63 กรณี ผ่าน strict ทั้งหมด (ไม่มี shifted tool) รวม 89.9° ที่เคยได้ `SCULTA_BOOLEAN_APPROXIMATE`
+- `tangent_sphere_cut.rs`: ถอด `#[ignore]` สองข้อ เพิ่ม test เอียง 0–90° และตรวจปริมาตร
+- จุดเริ่มของ regression: `6b7bdf7` เพิ่ม `split_touching_solids` ซึ่งสร้างจุดสัมผัสคู่ที่การเก็บกวาดมาทำลายภายหลัง
+- ต้นทุน (median 41 รอบ, Windows release, ก่อน → หลัง): aligned 5.07 → 6.02 ms, เอียง 45° 6.68 → 8.30 ms, ไม่มีจุดสัมผัส 2.83 → 2.91 ms; กรณีที่เคยล้มไม่นำมาเทียบ (รวม aligned ความละเอียด 96 ซึ่งเดิมก็ล้ม) วัดก่อนใส่เพดาน budget
+- การตรวจ self-intersection ใหม่ใช้เพดาน `OVERLAP_WORLD_BUDGET`; ถ้าตรวจไม่จบจะใช้ผลแบบเดิม
+- ทดสอบเส้นทาง Boolean แบบ localized ที่มีตะเข็บ frozen แล้ว (`equal_radius_sphere_cut_on_a_localized_patch`); ไม่มี fix แล้ว test ใหม่ล้ม 4 จาก 5
+- tear tests `contact`, `near-contact`, `contact-budget`, `strict-boolean`, `boolean-approximate` ผ่าน (Linux, 100 รอบ)
+- ผลของกรณีที่แก้มี face มากกว่ากรณีที่ผ่านอยู่แล้ว (เช่น 1110 เทียบ 894) เพราะเก็บจุดสัมผัสไว้
+
+ร่างคอมเมนต์สำหรับ upstream (**ยังไม่ได้ส่ง**):
+
+> Root cause: the result has two sheets in contact. The mesh is still valid after T-junction repair; `simplify_coplanar_mesh` then collapses the contact vertices on the wall side only, leaving the cavity's vertices inside wall faces, which the strict self-intersection check rejects. Keeping coincident vertices (only when the normal cleanup produces an overlap) fixes all 6 cases in Ekko82's table, a third cylinder axis, and pole tilts up to 90° with no shifted tool. Fix: <commit or PR link>
+
+## Incremental evaluation — ยังไม่ทำ ต้องตัดสินใจ
+- session ของ MCP เก็บ scene ไว้อยู่แล้ว `eval` ถัดไปคำนวณเฉพาะคำสั่งใหม่ และ invariants ถูก cache ต่อ part
+- memo ของคำสั่งหรือ Boolean ที่เหมือนเดิมจะไม่ hit ถ้าไม่ปรับ `op_id` ใหม่: `Scene::op_counter` เพิ่มทุก operation และถูกเขียนลง `Face.op_id`
+- ทางเลือก: (ก) cache ผล Boolean แล้วปรับ `op_id`/lineage ใหม่ ต้องแตะภายใน kernel และเสี่ยงผลต่างแบบเงียบ (ข) ทำพร้อม dependency graph ของ 03 parametric ใน Phase 2 (ค) ตัดออกจาก Phase 1
+- ข้อเสนอ: (ข) ยังไม่มีการวัดว่า workload จริงส่งคำสั่งซ้ำบ่อยแค่ไหน (ตัวอย่างเล็ก: sphere + cut + bevel ใช้ราว 16 ms)
+
+## Tests executed
+| รายการ | Windows | Linux (Docker, `rust:1-bookworm`) |
+|---|---|---|
+| clippy `-D warnings` / fmt | ผ่าน / ผ่าน | clippy ผ่าน |
+| test คำสั่งเดียวกับ CI | 720 ผ่าน, 0 fail, 0 ignored | 721 ผ่าน, 0 fail, 0 ignored |
+| `tests/*.mjs` | ผ่าน ยกเว้น `npm_smoke` หยุดที่ symlink `EPERM` (ข้อจำกัดเดิม); `npm_docs_examples` ต้องรันจาก PowerShell เพราะ `tar` ของ Git Bash | ผ่าน (`npm_docs_examples` หลังติดตั้ง `npm`) |
+| e2e หลัง re-pin | 221/222 | 221/222 |
+
+- e2e ที่เหลือคือ `T2-13-2` เพราะ core crates ยังไม่ commit
+- หลังแก้ #802 รันชุดเต็มใหม่ทั้งสองระบบ (รวม `a_stopped_operation_leaves_no_trace`) และ fuzz 10,000 operation บน Windows ผ่าน
+- ลองเส้นทางกู้คืนของ npm ด้วยการจำลอง trap ในสำเนาชั่วคราว: revision เดินต่อ `r2` → `r3`; ไม่มี test อัตโนมัติ
+- ไม่ได้รัน: tear tests ชุดอื่น, `cargo audit`, coverage, OCCT STEP และ Docker image build (ให้ CI ตรวจ)
+
+## Baseline (re-pin แล้ว ต้องการการยอมรับ)
+| bytes | ก่อน | หลัง |
+|---|---|---|
+| `sculta` Windows / Linux | 4,670,464 / 4,119,288 | 4,701,696 / 4,143,912 |
+| `sculta-mcp` Windows / Linux | 4,724,224 / 4,139,896 | 4,801,536 / 4,187,560 |
+| `wasm/sculta.wasm` | 1,712,996 | 1,715,658 |
+
+`tools/list` ไม่เปลี่ยน (1,179 `o200k_base` tokens)
+
+## Migration and rollback
+ไม่มี data migration; `git revert` ได้ทั้งก้อน ต้อง build WASM ใหม่เมื่อย้อน

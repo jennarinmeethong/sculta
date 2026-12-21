@@ -32,9 +32,9 @@ Every claim in this document is explicitly attributed to one of three evidence t
 
 | Artifact | Path | Exact Size | Notes / Isolation Status |
 |---|---|---:|---|
-| Core CLI binary | `target/release/sculta` | `4,119,288 B` Linux / `4,670,464 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
-| Core MCP binary | `target/release/sculta-mcp` | `4,139,896 B` Linux / `4,724,224 B` Windows | **4 tools**, `1179` `o200k_base` tokens (`< 1200` cap) |
-| Core WASM bundle | `wasm/sculta.wasm` | `1,712,996 B` (`1,672.85 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
+| Core CLI binary | `target/release/sculta` | `4,143,912 B` Linux / `4,701,696 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
+| Core MCP binary | `target/release/sculta-mcp` | `4,187,560 B` Linux / `4,801,536 B` Windows | **4 tools**, `1179` `o200k_base` tokens (`< 1200` cap) |
+| Core WASM bundle | `wasm/sculta.wasm` | `1,715,658 B` (`1,675.45 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
 | Opt-in Print binary | `target/release/sculta-print` | `4,176,976 B` Linux (not re-measured) / `5,234,176 B` Windows | Standalone CLI + opt-in `--mcp` (`393` `o200k_base` tokens) |
 | RAG SQLite Index | `research/rag/sculta_print_kb.sqlite` | `1,802,240 B` (`1.7188 MiB`) | `448` chunks, FTS5 + IDF vocab, read-only queryable |
 | Raw Corpora + Report | `research/corpus/*.jsonl` + `nurb_inspection.md` | `290,664 B` (`269,586 B` JSONL) | `130` verified records + `1` report (`75,841` `o200k_base` tok) |

@@ -3221,15 +3221,27 @@ fn assemble_clean_mesh(
     }
     if bad == 0 && m.faces.len() > 24 {
         let saved = m.clone();
-        let mut changed = simplify_coplanar_mesh(&mut m, fz);
-        changed |= unfold_coplanar_slivers(&mut m, None);
-        if !fz.keys.is_empty() {
-            // Localized rebuilds only: a whole-mesh boolean keeps its established triangulation,
-            // which later operators (bevel, selectors) are tuned against.
-            changed |= delaunay_flip_coplanar(&mut m);
-        }
-        if changed && count_bad_or_unoriented_edges(&m, fz) > 0 {
-            m = saved;
+        if simplify_and_flip(&mut m, fz, &[]) {
+            if count_bad_or_unoriented_edges(&m, fz) > 0 {
+                m = saved;
+            } else {
+                // Where two sheets touch, collapsing one side's contact vertex away leaves the
+                // other's inside a face, which the self-intersection check rejects
+                // (wrong-nebula/sculta#802). Redo with those vertices kept, only when needed.
+                let contact = coincident_verts(&saved.verts);
+                // Bounded: this runs on every attempt of a boolean and cannot be cancelled
+                // midway. An unverified mesh stays as the normal cleanup left it.
+                let si = |m: &PolyMesh| check_self_intersections(m, OVERLAP_WORLD_BUDGET);
+                if contact.contains(&true) && si(&m) == OverlapCheck::Overlap {
+                    let mut kept = saved;
+                    simplify_and_flip(&mut kept, fz, &contact);
+                    if count_bad_or_unoriented_edges(&kept, fz) == 0
+                        && si(&kept) == OverlapCheck::Clear
+                    {
+                        m = kept;
+                    }
+                }
+            }
         }
     }
     for f in &mut m.faces {
@@ -3927,7 +3939,38 @@ fn flip_improves_coplanar(pa: Vec3, pb: Vec3, pc: Vec3, pd: Vec3) -> bool {
 /// Strictly manifold-preserving, zero-error coplanar & collinear-ridge half-edge collapse.
 /// Enforces the exact Edelsbrunner Link Condition (`|N(u) ∩ N(v)| == 2`, `shared_faces == 2`)
 /// plus positive oriented area preservation so `WT=true, NM=0` and exact volume are invariant.
-fn simplify_coplanar_mesh(mesh: &mut PolyMesh, fz: &Frozen) -> bool {
+/// Flags the vertices that share their exact position with another vertex.
+fn coincident_verts(verts: &[Vec3]) -> Vec<bool> {
+    let mut order: Vec<([u64; 3], usize)> = verts
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| (Frozen::key(p), i))
+        .collect();
+    order.sort_unstable();
+    let mut out = vec![false; verts.len()];
+    for w in order.windows(2) {
+        if w[0].0 == w[1].0 {
+            out[w[0].1] = true;
+            out[w[1].1] = true;
+        }
+    }
+    out
+}
+
+/// The coplanar cleanup passes of one boolean result. Vertices flagged in `keep` are not
+/// collapsed away. Returns whether anything changed.
+fn simplify_and_flip(mesh: &mut PolyMesh, fz: &Frozen, keep: &[bool]) -> bool {
+    let mut changed = simplify_coplanar_mesh(mesh, fz, keep);
+    changed |= unfold_coplanar_slivers(mesh, None);
+    if !fz.keys.is_empty() {
+        // Localized rebuilds only: a whole-mesh boolean keeps its established triangulation,
+        // which later operators (bevel, selectors) are tuned against.
+        changed |= delaunay_flip_coplanar(mesh);
+    }
+    changed
+}
+
+fn simplify_coplanar_mesh(mesh: &mut PolyMesh, fz: &Frozen, keep: &[bool]) -> bool {
     let nv = mesh.verts.len();
     let nf = mesh.faces.len();
     if nf < 12 || nv < 8 {
@@ -3969,7 +4012,7 @@ fn simplify_coplanar_mesh(mesh: &mut PolyMesh, fz: &Frozen) -> bool {
                 continue;
             }
             dirty_v[u] = false;
-            if is_frozen(&fmask, u) {
+            if is_frozen(&fmask, u) || keep.get(u) == Some(&true) {
                 continue;
             }
             if needs_prune[u] {

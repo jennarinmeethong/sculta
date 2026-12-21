@@ -47,5 +47,6 @@ a = sphere(0.5) | move(-0.5,0.25,0.5) | cut(sphere(0.5) | rot(0,90,0) | move(-0.
 
 ## ติดตามผล (อนุมัติแล้ว)
 - เพิ่ม `crates/sculta-lang/tests/tangent_sphere_cut.rs`: F1/F2 เป็น `#[ignore]` และมี test ปกติสำหรับรัศมี 0.499/0.501
-  - ปกติ: 1 passed, 2 ignored; `-- --ignored`: 2 failed ตามที่คาด; fmt และ clippy (`sculta-lang`) ผ่าน
+  - อัปเดต 2026-12-20: แก้ #802 แล้ว test ทั้งหมดรันจริง ไม่มี `#[ignore]` (ดู `PHASE1_CLOSEOUT_REPORT.md`)
+  - ณ เวลาตรวจ: ปกติ 1 passed, 2 ignored; `-- --ignored`: 2 failed ตามที่คาด; fmt และ clippy (`sculta-lang`) ผ่าน
 - ร่าง issue อยู่ที่ `UPSTREAM_ISSUE_DRAFT.md` — ส่งแล้ว: https://github.com/wrong-nebula/sculta/issues/802
