@@ -3,6 +3,7 @@
 //! Catmull-Clark subdivision, shell/hollow, mirror, linear/radial/grid arrays, and relational placement.
 
 use crate::analytic::{AnalyticSurface, SurfaceRef};
+use crate::bevel_sweep::{bevel_by_sweep, SweptBevel};
 use crate::boolean::{
     boolean_op, check_self_intersections, BoolOp, CollapseIndex, OverlapCheck,
     SELF_INTERSECTION_BUDGET,
@@ -342,7 +343,76 @@ pub fn bevel_edges_with_warning(
     if !width.is_finite() || width <= 0.0 {
         return Err(format!("bevel: width must be finite and > 0 (got {width})"));
     }
-    let (out, warning) = bevel_edges_unchecked(mesh, sel, width, segments, op_id)?;
+    let (out, warning, general) = bevel_edges_unchecked(mesh, sel, width, segments, op_id)?;
+    let split = check_beveled(mesh, out, warning, width);
+    // Splitting vertices leaves the width to the narrowest triangle at the edges. When that
+    // squeezed the bevel or broke it, sweep a tool along the edges instead.
+    let min_width = match (&split, general) {
+        (Ok(_), Some(clamped)) => clamped,
+        (Err(_), Some(_)) => Some(0.0),
+        (_, None) => None,
+    };
+    if let Some(min_width) = min_width {
+        let edges = sel.select(mesh);
+        let segs = segments.clamp(1, 8);
+        let volume = mesh.signed_volume();
+        let change = |m: &PolyMesh| (m.signed_volume() - volume).abs();
+        // `min_width` is the split bevel's narrowest spot. Elsewhere it can be wider than a sweep
+        // that did not get the whole width on every edge, so such a sweep must also do more.
+        let better = |swept: &SweptBevel| {
+            (swept.width >= width && swept.facet_edges == 0)
+                || split
+                    .as_ref()
+                    .map_or(true, |(m, _)| change(&swept.mesh) > change(m))
+        };
+        if let Some(swept) =
+            bevel_by_sweep(mesh, &edges, width, min_width, segs, op_id).filter(better)
+        {
+            let mut notes = Vec::new();
+            if segments != segs {
+                notes.push(segments_clamped(segments, segs));
+            }
+            if swept.facet_edges > 0 {
+                notes.push(format!(
+                    "bevel: {} selected edges only separate facets of one curved surface and were left as they are",
+                    swept.facet_edges
+                ));
+            }
+            if swept.fell_back {
+                notes.push(FELL_BACK.into());
+            }
+            if swept.width < width {
+                let (narrow, runs) = swept.clamped_runs;
+                notes.push(format!(
+                    "{} on {narrow} of {runs} edge runs",
+                    width_clamped(width, swept.width)
+                ));
+            }
+            let warning = (!notes.is_empty()).then(|| notes.join("; "));
+            return Ok((swept.mesh, warning));
+        }
+    }
+    split
+}
+
+const FELL_BACK: &str =
+    "bevel: multi-segment fillet pinched on tight junction; fell back to 1-segment chamfer";
+
+fn segments_clamped(segments: usize, used: usize) -> String {
+    format!("bevel: segs={segments} clamped to {used} (supported range 1..=8)")
+}
+
+fn width_clamped(width: f64, used: f64) -> String {
+    format!("bevel: width={width} clamped to {used:.4} to fit edge geometry")
+}
+
+/// Refuse a vertex-splitting bevel that opened or folded a closed solid.
+fn check_beveled(
+    mesh: &PolyMesh,
+    out: PolyMesh,
+    warning: Option<String>,
+    width: f64,
+) -> Result<(PolyMesh, Option<String>), String> {
     // Never trade a closed solid for an open or non-manifold one. When the edges leave
     // almost no room (the width collapses to ~0), the chamfer can tear the surface instead.
     let before = crate::invariants::MeshInvariants::compute(mesh);
@@ -388,22 +458,25 @@ pub fn bevel_edges_with_warning(
     Ok((out, warning))
 }
 
+/// Also returns, for the general vertex-splitting path only, the width it was clamped to.
+#[expect(
+    clippy::type_complexity,
+    reason = "internal result: mesh, warning, and the general path's optional clamp"
+)]
 fn bevel_edges_unchecked(
     mesh: &PolyMesh,
     sel: &EdgeSelector,
     width: f64,
     segments: usize,
     op_id: u32,
-) -> Result<(PolyMesh, Option<String>), String> {
+) -> Result<(PolyMesh, Option<String>, Option<Option<f64>>), String> {
     if width <= 1e-7 {
-        return Ok((mesh.clone(), None));
+        return Ok((mesh.clone(), None, None));
     }
     let mut warnings: Vec<String> = Vec::new();
     let clamped_segs = segments.clamp(1, 8);
     if segments != clamped_segs {
-        warnings.push(format!(
-            "bevel: segs={segments} clamped to {clamped_segs} (supported range 1..=8)"
-        ));
+        warnings.push(segments_clamped(segments, clamped_segs));
     }
     let segments = clamped_segs;
     let edges = sel.select(mesh);
@@ -424,11 +497,9 @@ fn bevel_edges_unchecked(
         if let Some((filleted, clamped_w)) = try_bevel_vertical_prism(mesh, width, segments, op_id)
         {
             if let Some(w_used) = clamped_w {
-                warnings.push(format!(
-                    "bevel: width={width} clamped to {w_used:.4} to fit edge geometry"
-                ));
+                warnings.push(width_clamped(width, w_used));
             }
-            return Ok((filleted, join_warnings(warnings)));
+            return Ok((filleted, join_warnings(warnings), None));
         }
     }
 
@@ -443,9 +514,7 @@ fn bevel_edges_unchecked(
             try_bevel_z_rims(mesh, width, segments, do_top, do_bot, op_id)
         {
             if let Some(w_used) = clamped_w {
-                warnings.push(format!(
-                    "bevel: width={width} clamped to {w_used:.4} to fit edge geometry"
-                ));
+                warnings.push(width_clamped(width, w_used));
             }
             // Intersect with the original as the left operand to retain its faces
             // and material boundaries, including boundaries inside a planar cap.
@@ -457,7 +526,7 @@ fn bevel_edges_unchecked(
                     face.mat_id = base_material;
                 }
             }
-            return Ok((beveled, join_warnings(warnings)));
+            return Ok((beveled, join_warnings(warnings), None));
         }
     }
 
@@ -465,17 +534,12 @@ fn bevel_edges_unchecked(
     let (out, clamped_w, fell_back) =
         bevel_general_polyhedron_multi(mesh, &edges, width, segments, op_id)?;
     if fell_back {
-        warnings.push(
-            "bevel: multi-segment fillet pinched on tight junction; fell back to 1-segment chamfer"
-                .into(),
-        );
+        warnings.push(FELL_BACK.into());
     }
     if let Some(w_used) = clamped_w {
-        warnings.push(format!(
-            "bevel: width={width} clamped to {w_used:.4} to fit edge geometry"
-        ));
+        warnings.push(width_clamped(width, w_used));
     }
-    Ok((out, join_warnings(warnings)))
+    Ok((out, join_warnings(warnings), Some(clamped_w)))
 }
 
 fn simplify_collinear_2d(pts: &[(f64, f64)], rel_eps: f64) -> Vec<(f64, f64)> {
@@ -1787,7 +1851,7 @@ fn conic_rail_control(p0: Vec3, n0: Vec3, p1: Vec3, n1: Vec3, linear: bool) -> (
 }
 
 #[inline]
-fn eval_conic_arc(p0: Vec3, p1: Vec3, ctrl: Vec3, weight: f64, t: f64) -> Vec3 {
+pub(crate) fn eval_conic_arc(p0: Vec3, p1: Vec3, ctrl: Vec3, weight: f64, t: f64) -> Vec3 {
     let u = 1.0 - t;
     let b0 = u * u;
     let b1 = 2.0 * weight * u * t;
@@ -1944,7 +2008,7 @@ impl FilletRails {
 
 /// Multi-segment general polyhedral fillet wrapper: runs `bevel_general_polyhedron` at `segments`,
 /// automatically falling back to `segments = 1` if a tight non-convex junction pinches.
-fn bevel_general_polyhedron_multi(
+pub(crate) fn bevel_general_polyhedron_multi(
     mesh: &PolyMesh,
     selected_edges: &[(usize, usize)],
     width: f64,

@@ -1,7 +1,8 @@
 //! `bevel` is the chamfer (`segs=1`) and the fillet (`segs>1`). Volumes are checked against the
 //! exact polygonal section, and selectors that match nothing or name nothing must fail.
 
-use sculta_core::{MeshInvariants, Scene};
+use sculta_core::boolean::{check_self_intersections, OverlapCheck, SELF_INTERSECTION_BUDGET};
+use sculta_core::{EdgeSelector, MeshInvariants, PolyMesh, Scene};
 use sculta_lang::{eval_script, Dialect};
 
 fn run(src: &str) -> Result<(MeshInvariants, String), String> {
@@ -152,8 +153,8 @@ fn chamfers_on_cut_solids_have_exact_volumes() {
     }
 }
 
-/// Edges where one curved surface meets another. A bevel there may be clamped to a small width,
-/// but it must give a closed solid that only removes material.
+/// Edges where one curved surface meets another. A bevel there must give a closed solid inside
+/// the original bounds.
 #[test]
 fn sharp_edges_between_curved_surfaces_stay_solid() {
     for base in [
@@ -185,9 +186,116 @@ fn sharp_edges_between_curved_surfaces_stay_solid() {
     }
 }
 
+const CROSSED_CYLINDERS: [&str; 2] = [
+    "cyl(0.5,2) | union(cyl(0.3,2) | rot(90,0,0))",
+    "cyl(0.5,2) | cut(cyl(0.2,2) | rot(90,0,0))",
+];
+
+fn part(src: &str) -> (PolyMesh, String) {
+    let mut s = Scene::new();
+    s.strict_manifold = true;
+    let obs = eval_script(&mut s, Dialect::Pipe, src).unwrap_or_else(|e| panic!("{src}: {e}"));
+    (s.get_part("a").expect("part a").as_ref().clone(), obs.text)
+}
+
+/// Volume that a bevel of setback `w` with `segs` strips removes (< 0) or adds, and the sum
+/// without signs. Each edge changes a prism whose section lies between the edge and the strips,
+/// which touch a circle of radius `w * tan(phi / 2)`, for an angle `phi` between the faces.
+fn section_volume(mesh: &PolyMesh, edges: &[(usize, usize)], w: f64, segs: u32) -> (f64, f64) {
+    let adj = mesh.build_adjacency();
+    let (mut net, mut total) = (0.0, 0.0);
+    for &(u, v) in edges {
+        let faces = &adj.edge_faces[&(u, v)];
+        let turn = mesh.dihedral_angle(faces[0], faces[1]);
+        let radius = w * ((std::f64::consts::PI - turn) / 2.0).tan();
+        let n = f64::from(segs);
+        let area = w * radius - n * radius * radius / 2.0 * (turn / n).sin();
+        let volume = area * (mesh.verts[v] - mesh.verts[u]).len();
+        let beyond = mesh.face_centroid(faces[1]) - mesh.verts[u];
+        let convex = beyond.dot(mesh.face_normal(faces[0])) < 0.0;
+        net += if convex { -volume } else { volume };
+        total += volume;
+    }
+    (net, total)
+}
+
+fn assert_sound(src: &str, base: &PolyMesh, out: &PolyMesh) {
+    let (before, after) = (MeshInvariants::compute(base), MeshInvariants::compute(out));
+    assert!(after.is_valid_solid(), "{src}: not a closed solid");
+    assert_eq!(after.euler, before.euler, "{src}: topology changed");
+    assert_eq!(after.components, before.components, "{src}");
+    assert_eq!(
+        check_self_intersections(out, SELF_INTERSECTION_BUDGET),
+        OverlapCheck::Clear,
+        "{src}: faces cross"
+    );
+    for k in 0..3 {
+        assert!(after.bbox_min[k] >= before.bbox_min[k] - 1e-9, "{src}");
+        assert!(after.bbox_max[k] <= before.bbox_max[k] + 1e-9, "{src}");
+    }
+}
+
+/// The triangles next to a boolean seam are slivers, and the narrowest one used to limit the
+/// width of the whole bevel to 0.0004 and 0.0043 here.
 #[test]
-fn a_fold_between_curved_surfaces_is_refused() {
-    let err = run("a = cyl(0.5,2) | union(cyl(0.3,2) | rot(90,0,0)) | bevel(between(side,side), 0.03, segs=2)")
+fn a_seam_between_curved_surfaces_gets_the_whole_width() {
+    for base in CROSSED_CYLINDERS {
+        let (before, _) = part(&format!("a = {base}"));
+        let edges = EdgeSelector::Sharp { min_deg: 35.0 }.select(&before);
+        for w in [0.03, 0.06] {
+            for segs in [1, 2, 4, 8] {
+                let src = format!("a = {base} | bevel(sharp, {w}, segs={segs})");
+                let (after, text) = part(&src);
+                assert!(!text.contains("WARN"), "{src}: {text}");
+                assert_sound(&src, &before, &after);
+                let (net, total) = section_volume(&before, &edges, w, segs);
+                let got = after.signed_volume() - before.signed_volume();
+                assert!(
+                    (got - net).abs() < 0.06 * total,
+                    "{src}: {got} instead of {net} ({total} in all)"
+                );
+            }
+        }
+    }
+}
+
+/// `side` means faces that are close to vertical, so the selection holds parts of the seam and
+/// the edges between neighbouring facets of the cylinders. The facets are left alone.
+#[test]
+fn facet_edges_of_a_curved_surface_do_not_block_its_real_edges() {
+    for base in CROSSED_CYLINDERS {
+        let (before, _) = part(&format!("a = {base}"));
+        for segs in [1, 2, 4] {
+            let src = format!("a = {base} | bevel(between(side,side), 0.03, segs={segs})");
+            let (after, text) = part(&src);
+            assert!(text.contains("only separate facets"), "{src}: {text}");
+            assert!(!text.contains("clamped"), "{src}: {text}");
+            assert_sound(&src, &before, &after);
+            let change = (after.signed_volume() - before.signed_volume()).abs();
+            assert!(change > 3e-5, "{src}: changed by {change}");
+        }
+    }
+}
+
+/// The tilted cylinder breaks through the top rim of the other one. The corners there leave no
+/// room, but the other edges still get the whole width.
+#[test]
+fn a_tight_corner_does_not_shrink_the_other_edges() {
+    let base = "cyl(0.553,2) | union(cyl(0.195,2.6) | rot(29.6,0,0), at=(0.025,0,0.085))";
+    let (before, _) = part(&format!("a = {base}"));
+    let src = format!("a = {base} | bevel(sharp, 0.05)");
+    let (after, text) = part(&src);
+    assert!(text.contains("clamped to"), "{text}");
+    assert!(text.contains("on 1 of "), "{text}");
+    assert_sound(&src, &before, &after);
+    let change = (after.signed_volume() - before.signed_volume()).abs();
+    assert!(change > 1e-3, "changed by {change}");
+}
+
+/// The tip of the cylinder barely breaks through the bottom of the box.
+#[test]
+fn a_bevel_that_can_only_fold_is_refused() {
+    let err = run("a = box(2,1.2,1) | union(cyl(0.160,2) | rot(12.9,0,0), at=(-0.136,0,.5)) | bevel(sharp, 0.041)")
         .map(|_| ())
         .expect_err("folded bevel");
     assert!(err.contains("folds faces"), "{err}");
