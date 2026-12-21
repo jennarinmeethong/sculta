@@ -869,7 +869,7 @@ impl PolyMesh {
 
         if self.smooth_angle_deg.is_none() && !any_degen {
             let mut flat = Vec::with_capacity(total_corners);
-            for (fi, f) in self.faces.iter().enumerate() {
+            for (fi, f) in crate::cancel::watch(self.faces.iter().enumerate()) {
                 let n = face_n[fi];
                 for _ in 0..f.verts.len() {
                     flat.push(n);
@@ -904,7 +904,7 @@ impl PolyMesh {
                 let mut c_area: Vec<f64> = Vec::new();
                 let mut c_nrm: Vec<Vec3> = Vec::new();
                 let mut queue: Vec<usize> = Vec::new();
-                for seed in 0..nf {
+                for seed in crate::cancel::watch(0..nf) {
                     if cid[seed] != usize::MAX {
                         continue;
                     }
@@ -921,7 +921,9 @@ impl PolyMesh {
                     let mut sum_n = Vec3::ZERO;
                     queue.clear();
                     queue.push(seed);
+                    let mut ticker = crate::cancel::Ticker::new();
                     while let Some(cur) = queue.pop() {
+                        ticker.tick(1);
                         let a = raw_area[cur];
                         sum_a += a;
                         sum_n += face_n[cur] * a;
@@ -972,7 +974,7 @@ impl PolyMesh {
         }
         let mut v_fill = v_ptr.clone();
         let mut v_inc: Vec<(u32, u32)> = vec![(0, 0); v_ptr[nv] as usize];
-        for (fi, f) in self.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(self.faces.iter().enumerate()) {
             let base = face_offsets[fi];
             for (ci, &vi) in f.verts.iter().enumerate() {
                 if vi < nv {
@@ -986,7 +988,7 @@ impl PolyMesh {
         // Precompute `(area * opening_angle) * face_eff_n` once per corner instead of `valence` times!
         let mut corner_weighted_n = vec![Vec3::ZERO; total_corners];
         let mut fn_valid = vec![false; nf];
-        for (fi, f) in self.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(self.faces.iter().enumerate()) {
             let fn0 = face_eff_n[fi];
             if fn0.len_sq() <= 1e-18 {
                 continue;
@@ -1030,7 +1032,7 @@ impl PolyMesh {
         };
 
         let mut flat = Vec::with_capacity(total_corners);
-        for (fi, f) in self.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(self.faces.iter().enumerate()) {
             let fn0 = face_eff_n[fi];
             let fn0_valid = fn_valid[fi];
             for &vi in &f.verts {
@@ -1171,6 +1173,7 @@ impl PolyMesh {
         let mut poly: SmallVec<[usize; 16]> = (0..n).collect();
         let mut guard = n * n + 10;
         while poly.len() > 3 && guard > 0 {
+            crate::cancel::check();
             guard -= 1;
             let m = poly.len();
             let mut clipped = false;
@@ -1381,7 +1384,7 @@ impl PolyMesh {
     pub fn build_adjacency(&self) -> EdgeAdjacency {
         let mut edge_faces: HashMap<(usize, usize), SmallVec<[usize; 2]>> = HashMap::new();
         let mut directed_counts: HashMap<(usize, usize), usize> = HashMap::new();
-        for (fi, f) in self.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(self.faces.iter().enumerate()) {
             let n = f.verts.len();
             for i in 0..n {
                 let u = f.verts[i];
@@ -1467,6 +1470,7 @@ impl PolyMesh {
         let mut poly: Vec<usize> = fv.iter().copied().collect();
         let mut guard = poly.len() * poly.len() + 10;
         while poly.len() > 3 && guard > 0 {
+            crate::cancel::check();
             guard -= 1;
             let m = poly.len();
             let mut clipped = false;
@@ -1523,7 +1527,7 @@ impl PolyMesh {
         out.render_meta = self.render_meta.clone();
         out.surfaces = self.surfaces.clone();
         out.next_lineage = self.next_lineage;
-        for (fi, f) in self.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(self.faces.iter().enumerate()) {
             let has_uvs = f.uvs.len() == f.verts.len();
             let has_colors = f.colors.len() == f.verts.len();
             if has_uvs || has_colors {
@@ -1683,7 +1687,7 @@ impl PolyMesh {
     pub fn signed_volume(&self) -> f64 {
         let origin = self.verts.first().copied().unwrap_or(Vec3::ZERO);
         let mut vol6 = 0.0;
-        for fi in 0..self.faces.len() {
+        for fi in crate::cancel::watch(0..self.faces.len()) {
             for [a, b, c] in self.triangulate_face(fi) {
                 let va = self.verts[a] - origin;
                 let vb = self.verts[b] - origin;
@@ -1717,7 +1721,7 @@ impl PolyMesh {
         } = weld_remap(&self.verts, tol);
         self.verts = new_verts;
         let mut clean_faces: Vec<Face> = Vec::with_capacity(self.faces.len());
-        for mut f in self.faces.drain(..) {
+        for mut f in crate::cancel::watch(self.faces.drain(..)) {
             let has_uvs = f.uvs.len() == f.verts.len();
             let has_colors = f.colors.len() == f.verts.len();
             let mut dedup: SmallVec<[usize; 4]> = SmallVec::new();
@@ -1824,7 +1828,7 @@ impl PolyMesh {
                 .map(|m| self.add_material(m.clone()))
                 .collect()
         };
-        for f in &other.faces {
+        for f in crate::cancel::watch(&other.faces) {
             let mut nf = f.clone();
             for vi in &mut nf.verts {
                 *vi += offset;
@@ -1985,6 +1989,7 @@ fn weld_remap(verts: &[Vec3], tol: f64) -> WeldRemap {
                 .then_with(|| ai.cmp(&bi))
         })
     });
+    crate::cancel::check();
 
     let mut remap: Vec<usize> = vec![0; nv];
     let mut new_verts: Vec<Vec3> = Vec::with_capacity(nv);
@@ -1994,7 +1999,7 @@ fn weld_remap(verts: &[Vec3], tol: f64) -> WeldRemap {
     let mut index_attempts = 0;
     #[cfg(test)]
     let mut indexed_at = None;
-    for &(_, orig_u32) in &order {
+    for &(_, orig_u32) in crate::cancel::watch(&order) {
         let orig_i = orig_u32 as usize;
         let p = verts[orig_i];
         let mut found = None;

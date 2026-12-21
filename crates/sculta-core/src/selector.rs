@@ -235,7 +235,7 @@ impl EdgeSelector {
         let seam_op = if mesh.faces.len() >= 2 {
             let mut min_op = u32::MAX;
             let mut max_op = 0u32;
-            for f in &mesh.faces {
+            for f in crate::cancel::watch(&mesh.faces) {
                 min_op = min_op.min(f.op_id);
                 max_op = max_op.max(f.op_id);
             }
@@ -243,11 +243,13 @@ impl EdgeSelector {
         } else {
             None
         };
+        let mut ticker = crate::cancel::Ticker::new();
         let mut out: Vec<(usize, usize)> = adj
             .edge_faces
             .keys()
             .copied()
             .filter(|&(u, v)| {
+                ticker.tick(1);
                 let faces = &adj.edge_faces[&(u, v)];
                 self.matches(mesh, u, v, faces, bb.min, bb.max, eps, seam_op)
             })

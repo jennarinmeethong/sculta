@@ -244,7 +244,8 @@ pub struct Scene {
     /// Cap on the faces one script may produce, summed over its operations (`0` = no cap).
     pub max_work_faces: u64,
     work_faces: u64,
-    /// Wall-clock budget for one script in milliseconds (`0` = none). Checked between operations.
+    /// Wall-clock budget for one script in milliseconds (`0` = none). Checked
+    /// between operations and inside long ones (see [`crate::cancel`]).
     /// Ignored on `wasm32-unknown-unknown`, which has no clock.
     pub max_eval_ms: u64,
     eval_started: Option<std::time::Instant>,
@@ -1292,7 +1293,7 @@ impl Scene {
 
     /// Count the faces an operation produced against [`Scene::max_work_faces`]. The work limit is
     /// checked after the operation, so it bounds a script's total but not one operation; the time
-    /// limit also stops long Boolean and array loops (see [`crate::cancel`]).
+    /// limit also stops inside an operation (see [`crate::cancel`]).
     pub fn charge_work(&mut self, faces: usize) -> Result<(), String> {
         crate::cancel::check();
         self.work_faces = self.work_faces.saturating_add(faces as u64);
@@ -1526,6 +1527,7 @@ impl Scene {
                 ),
             });
         }
+        crate::cancel::check();
         if si_certified {
             return Ok((Some(overlap), Some(OverlapCheck::Clear)));
         }
@@ -2550,6 +2552,16 @@ impl Scene {
         export_mesh_with_options(&mesh, path, &self.glb_options(true))
             .map_err(SceneError::OpFailed)?;
         Ok(MeshInvariants::compute(&mesh))
+    }
+
+    /// Run the checks [`Scene::observe`] reports, which are remembered per part. Called while a
+    /// script may still be stopped, so a dense part cannot stretch the reply past its time limit.
+    pub fn verify_parts(&self) {
+        for part in self.parts.values() {
+            if part.overlap_check() != OverlapCheck::Overlap {
+                part.self_ix_check();
+            }
+        }
     }
 
     /// Build a compact (~80-150 token) spatial & topological observation of the scene.

@@ -41,7 +41,7 @@ impl UvMeshPrep {
         let mut face_c = Vec::with_capacity(nf);
         let mut face_a = Vec::with_capacity(nf);
         let mut total_area = 0.0f64;
-        for fi in 0..nf {
+        for fi in crate::cancel::watch(0..nf) {
             let a = mesh.face_area(fi).max(0.0);
             total_area += a;
             face_n.push(mesh.face_normal(fi));
@@ -50,14 +50,14 @@ impl UvMeshPrep {
         }
         let adj = mesh.build_adjacency();
         let mut face_nbrs: Vec<Vec<usize>> = vec![Vec::new(); nf];
-        for inc in adj.edge_faces.values() {
+        for inc in crate::cancel::watch(adj.edge_faces.values()) {
             if inc.len() == 2 {
                 let (a, b) = (inc[0], inc[1]);
                 face_nbrs[a].push(b);
                 face_nbrs[b].push(a);
             }
         }
-        for nbrs in &mut face_nbrs {
+        for nbrs in crate::cancel::watch(&mut face_nbrs) {
             nbrs.sort_unstable();
             nbrs.dedup();
         }
@@ -93,13 +93,15 @@ fn split_connected_components(faces: &[usize], face_nbrs: &[Vec<usize>]) -> Vec<
     let mut seen: HashSet<usize> = HashSet::with_capacity(faces.len());
     let mut comps = Vec::new();
     let mut q = VecDeque::new();
-    for &start in faces {
+    for &start in crate::cancel::watch(faces) {
         if !seen.insert(start) {
             continue;
         }
         q.push_back(start);
         let mut comp = Vec::new();
+        let mut ticker = crate::cancel::Ticker::new();
         while let Some(fi) = q.pop_front() {
+            ticker.tick(1);
             comp.push(fi);
             for &nb in &face_nbrs[fi] {
                 if set.contains(&nb) && seen.insert(nb) {
@@ -138,7 +140,7 @@ fn segment_charts(
     let mut chart_avg_n: Vec<Vec3> = Vec::new();
     let mut q = VecDeque::new();
 
-    for start in seed_order {
+    for start in crate::cancel::watch(seed_order) {
         if face_chart[start] != usize::MAX || face_n[start].len_sq() <= 1e-18 {
             continue;
         }
@@ -148,7 +150,9 @@ fn segment_charts(
         let mut chart = Vec::new();
         let seed_n = face_n[start];
         let mut avg_n = Vec3::ZERO;
+        let mut ticker = crate::cancel::Ticker::new();
         while let Some(fi) = q.pop_front() {
+            ticker.tick(1);
             chart.push(fi);
             avg_n += face_n[fi] * face_a[fi].max(1e-12);
             let cur_n = if avg_n.len_sq() > 1e-18 {
@@ -196,7 +200,7 @@ fn segment_charts(
     for _pass in 0..(if absorb_small { 3 } else { 0 }) {
         let mut merged_any = false;
         let num_c = raw_charts.len();
-        for cid in 0..num_c {
+        for cid in crate::cancel::watch(0..num_c) {
             if raw_charts[cid].is_empty() {
                 continue;
             }
@@ -319,7 +323,7 @@ fn count_bad_uv_tris(
     area_3d: f64,
 ) -> (usize, f64) {
     let mut uv_area_abs = 0.0f64;
-    for (idx, &fi) in faces.iter().enumerate() {
+    for (idx, &fi) in crate::cancel::watch(faces.iter().enumerate()) {
         let lv = &face_local_verts[idx];
         for [ca, cb, cc] in mesh.triangulate_face_corners(fi) {
             let (a, b, c) = (lv[ca], lv[cb], lv[cc]);
@@ -335,7 +339,7 @@ fn count_bad_uv_tris(
         1.0
     };
     let mut bad = 0usize;
-    for (idx, &fi) in faces.iter().enumerate() {
+    for (idx, &fi) in crate::cancel::watch(faces.iter().enumerate()) {
         let lv = &face_local_verts[idx];
         let fv = &mesh.faces[fi].verts;
         for [ca, cb, cc] in mesh.triangulate_face_corners(fi) {
@@ -371,7 +375,7 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
     let mut area_3d = 0.0f64;
     let mut avg_n = Vec3::ZERO;
 
-    for &fi in faces {
+    for &fi in crate::cancel::watch(faces) {
         let a = mesh.face_area(fi);
         area_3d += a;
         let fnm = mesh.face_normal(fi);
@@ -425,7 +429,7 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
     if !is_planar && n_verts >= 4 {
         // Collect triangles in local vertex indices
         let mut tris: Vec<[usize; 3]> = Vec::new();
-        for (idx, &fi) in faces.iter().enumerate() {
+        for (idx, &fi) in crate::cancel::watch(faces.iter().enumerate()) {
             let lv = &face_local_verts[idx];
             for [ca, cb, cc] in mesh.triangulate_face_corners(fi) {
                 tris.push([lv[ca], lv[cb], lv[cc]]);
@@ -434,13 +438,13 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
 
         // Find boundary vertices of this chart and pin the 2 farthest apart (classic LSCM pinning!)
         let mut ec: HashMap<(usize, usize), usize> = HashMap::new();
-        for t in &tris {
+        for t in crate::cancel::watch(&tris) {
             for &(a, b) in &[(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                 *ec.entry(edge_key(a, b)).or_insert(0) += 1;
             }
         }
         let mut bverts: HashSet<usize> = HashSet::new();
-        for (&(a, b), &c) in &ec {
+        for (&(a, b), &c) in crate::cancel::watch(&ec) {
             if c == 1 {
                 bverts.insert(a);
                 bverts.insert(b);
@@ -455,7 +459,7 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
         let (mut pin0, mut pin1) = (bvec[0], bvec[1]);
         let mut best_d2 = -1.0f64;
         let step = (bvec.len() / 48).max(1);
-        for i in (0..bvec.len()).step_by(step) {
+        for i in crate::cancel::watch((0..bvec.len()).step_by(step)) {
             let pa = mesh.verts[local_to_global[bvec[i]]];
             for j in ((i + 1)..bvec.len()).step_by(step) {
                 let pb = mesh.verts[local_to_global[bvec[j]]];
@@ -510,7 +514,7 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
             let mut triplets: Vec<(u32, u32, f64)> = Vec::with_capacity(tris.len() * 32 + nf_dof);
             let mut atb = vec![0.0f64; nf_dof];
 
-            for &[i0, i1, i2] in &tris {
+            for &[i0, i1, i2] in crate::cancel::watch(&tris) {
                 let p0 = mesh.verts[local_to_global[i0]];
                 let p1 = mesh.verts[local_to_global[i1]];
                 let p2 = mesh.verts[local_to_global[i2]];
@@ -577,15 +581,18 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
             for r in 0..nf_dof {
                 triplets.push((r as u32, r as u32, 1e-9));
             }
+            crate::cancel::check();
             // Stable sort preserves exact triangle accumulation order for every `(row, col)` entry.
-            triplets.sort_by_key(|&(r, c, _)| ((r as u64) << 32) | (c as u64));
+            crate::cancel::sort_by_key(&mut triplets, |&(r, c, _)| ((r as u64) << 32) | (c as u64));
 
             let mut inv_diag = vec![1.0f64; nf_dof];
             let mut row_ptr = vec![0usize; nf_dof + 1];
             let mut col_idx = Vec::with_capacity(nf_dof * 8);
             let mut row_val = Vec::with_capacity(nf_dof * 8);
             let mut ti = 0usize;
+            let mut ticker = crate::cancel::Ticker::new();
             while ti < triplets.len() {
+                ticker.tick(1);
                 let (r, c, mut sum) = triplets[ti];
                 ti += 1;
                 while ti < triplets.len() && triplets[ti].0 == r && triplets[ti].1 == c {
@@ -599,11 +606,11 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
                 row_val.push(sum);
                 row_ptr[r as usize + 1] += 1;
             }
-            for r in 0..nf_dof {
+            for r in crate::cancel::watch(0..nf_dof) {
                 row_ptr[r + 1] += row_ptr[r];
             }
             let mut x = vec![0.0f64; nf_dof];
-            for (fi, &vi) in free_verts.iter().enumerate() {
+            for (fi, &vi) in crate::cancel::watch(free_verts.iter().enumerate()) {
                 x[2 * fi] = init_uv[vi][0];
                 x[2 * fi + 1] = init_uv[vi][1];
             }
@@ -627,7 +634,9 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
             let rz_tol = (rz.abs() * 1e-14).max(1e-18);
             let max_iters = (nf_dof * 3).clamp(80, 480);
 
+            let mut ticker = crate::cancel::Ticker::new();
             for _ in 0..max_iters {
+                ticker.tick(1 + nf_dof / 64);
                 if rz.abs() <= rz_tol {
                     break;
                 }
@@ -665,7 +674,7 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
             }
             if all_ok {
                 let mut uv_area = 0.0f64;
-                for &[a, b, c] in &tris {
+                for &[a, b, c] in crate::cancel::watch(&tris) {
                     let (u0, v0) = (solved_uvs[a][0], solved_uvs[a][1]);
                     let (u1, v1) = (solved_uvs[b][0], solved_uvs[b][1]);
                     let (u2, v2) = (solved_uvs[c][0], solved_uvs[c][1]);
@@ -792,7 +801,7 @@ fn solve_chart_lscm(mesh: &PolyMesh, faces: &[usize]) -> Chart {
 
     // Normalize chart to uniform texel density: scale UV area to match 3D surface area!
     let mut uv_area_abs = 0.0f64;
-    for (idx, &fi) in faces.iter().enumerate() {
+    for (idx, &fi) in crate::cancel::watch(faces.iter().enumerate()) {
         let lv = &face_local_verts[idx];
         for [ca, cb, cc] in mesh.triangulate_face_corners(fi) {
             let (a, b, c) = (lv[ca], lv[cb], lv[cc]);
@@ -836,7 +845,7 @@ fn chart_uv_distortion(
     let mut rho_sum = 0.0f64;
     let mut rho_sq_sum = 0.0f64;
     let mut w_sum = 0.0f64;
-    for &[i0, i1, i2] in tris {
+    for &[i0, i1, i2] in crate::cancel::watch(tris) {
         let va = mesh.verts[local_to_global[i0]];
         let vb = mesh.verts[local_to_global[i1]];
         let vc = mesh.verts[local_to_global[i2]];
@@ -896,7 +905,7 @@ fn relax_chart_arap(
         (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
     };
     let mut init_area2 = 0.0f64;
-    for &[a, b, c] in tris {
+    for &[a, b, c] in crate::cancel::watch(tris) {
         init_area2 += signed_area2(u_pos[a], u_pos[b], u_pos[c]);
     }
     if init_area2.abs() < 1e-12 {
@@ -915,7 +924,7 @@ fn relax_chart_arap(
 
     let mut iso_tris: Vec<[[f64; 2]; 3]> = Vec::with_capacity(tris.len());
     let mut weights: Vec<f64> = Vec::with_capacity(tris.len());
-    for &[i0, i1, i2] in tris {
+    for &[i0, i1, i2] in crate::cancel::watch(tris) {
         let p0 = mesh.verts[local_to_global[i0]];
         let e1 = mesh.verts[local_to_global[i1]] - p0;
         let e2 = mesh.verts[local_to_global[i2]] - p0;
@@ -942,7 +951,7 @@ fn relax_chart_arap(
         acc_x.fill(0.0);
         acc_y.fill(0.0);
         acc_w.fill(0.0);
-        for (i, &lt) in tris.iter().enumerate() {
+        for (i, &lt) in crate::cancel::watch(tris.iter().enumerate()) {
             let w = weights[i];
             if w <= 0.0 {
                 continue;
@@ -995,7 +1004,7 @@ fn relax_chart_arap(
         }
 
         let mut ok = true;
-        for (i, &lt) in tris.iter().enumerate() {
+        for (i, &lt) in crate::cancel::watch(tris.iter().enumerate()) {
             if weights[i] <= 0.0 {
                 continue;
             }
@@ -1053,14 +1062,14 @@ fn try_pack_single(
         Vec::new()
     };
 
-    for &idx in order {
+    for &idx in crate::cancel::watch(order) {
         let rw = sizes[idx].0 + pad;
         let rh = sizes[idx].1 + pad;
         let mut best_p1 = f64::INFINITY;
         let mut best_p2 = f64::INFINITY;
         let mut best_pos: Option<(f64, f64, f64, f64, bool)> = None;
 
-        for fr in &free {
+        for fr in crate::cancel::watch(&free) {
             for &(cand_w, cand_h, rot) in &[(rw, rh, false), (rh, rw, true)] {
                 if cand_w <= fr.w + 1e-9 && cand_h <= fr.h + 1e-9 {
                     let (p1, p2) = match heur {
@@ -1170,7 +1179,7 @@ fn try_pack_single(
             }
         }
         let mut pruned: Vec<Rect> = Vec::with_capacity(next_free.len());
-        for i in 0..next_free.len() {
+        for i in crate::cancel::watch(0..next_free.len()) {
             let a = next_free[i];
             if a.w < 1e-6 || a.h < 1e-6 {
                 continue;
@@ -1303,7 +1312,7 @@ fn try_pack_maxrects(
     if (4..=28).contains(&n) && perm_trials > 0 {
         let mut ord = ord_area.clone();
         let mut seed: u64 = 0x9E37_79B9_7F4A_7C15 ^ (n as u64);
-        for _ in 0..perm_trials {
+        for _ in crate::cancel::watch(0..perm_trials) {
             seed = seed
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
@@ -1384,7 +1393,7 @@ fn generate_cut_candidates(
     // Precompute per-face UV centroid and 3D area once
     let mut f_uv_c: Vec<[f64; 2]> = Vec::with_capacity(nf);
     let mut f_area: Vec<f64> = Vec::with_capacity(nf);
-    for (lfi, &fi) in ch.faces.iter().enumerate() {
+    for (lfi, &fi) in crate::cancel::watch(ch.faces.iter().enumerate()) {
         let lv = &ch.face_local_verts[lfi];
         let inv_k = 1.0 / (lv.len().max(1) as f64);
         let (mut su, mut sv) = (0.0, 0.0);
@@ -1407,7 +1416,7 @@ fn generate_cut_candidates(
     for (axis, &(dx, dy, qx, qy)) in CUT_AXES.iter().enumerate() {
         let (mut lo_p, mut hi_p) = (f64::INFINITY, f64::NEG_INFINITY);
         let (mut lo_q, mut hi_q) = (f64::INFINITY, f64::NEG_INFINITY);
-        for lfi in 0..nf {
+        for lfi in crate::cancel::watch(0..nf) {
             let cp = f_uv_c[lfi][0] * dx + f_uv_c[lfi][1] * dy;
             let cq = f_uv_c[lfi][0] * qx + f_uv_c[lfi][1] * qy;
             f_p[lfi] = cp;
@@ -1458,7 +1467,7 @@ fn generate_cut_candidates(
             );
             let (mut c_qmn, mut c_qmx) = (f64::INFINITY, f64::NEG_INFINITY);
 
-            for lfi in 0..nf {
+            for lfi in crate::cancel::watch(0..nf) {
                 let a = f_area[lfi];
                 if f_p[lfi] <= cut_val {
                     l_cnt += 1;
@@ -1530,7 +1539,7 @@ fn partition_chart_by_cut(ch: &Chart, axis: usize, cut_val: f64) -> (Vec<usize>,
     let (dx, dy, _, _) = CUT_AXES[axis];
     let mut a_faces = Vec::new();
     let mut b_faces = Vec::new();
-    for (lfi, &fi) in ch.faces.iter().enumerate() {
+    for (lfi, &fi) in crate::cancel::watch(ch.faces.iter().enumerate()) {
         let lv = &ch.face_local_verts[lfi];
         let inv_k = 1.0 / (lv.len().max(1) as f64);
         let (mut su, mut sv) = (0.0, 0.0);
@@ -1976,7 +1985,7 @@ fn unwrap_lscm_inner(
     let mut density_sq_sum = 0.0f64;
     let mut density_w_sum = 0.0f64;
 
-    for (ci, chart) in charts.iter().enumerate() {
+    for (ci, chart) in crate::cancel::watch(charts.iter().enumerate()) {
         let (ox, oy, rot) = best_pack[ci];
         let mut packed_uv: Vec<[f32; 2]> = Vec::with_capacity(chart.uvs.len());
         for &[u, v] in &chart.uvs {
@@ -1990,7 +1999,7 @@ fn unwrap_lscm_inner(
             let pv = ((oy + rv) * inv_bin).clamp(0.0, 1.0) as f32;
             packed_uv.push([pu, pv]);
         }
-        for (local_fi, &fi) in chart.faces.iter().enumerate() {
+        for (local_fi, &fi) in crate::cancel::watch(chart.faces.iter().enumerate()) {
             let lv = &chart.face_local_verts[local_fi];
             let face_uvs: Vec<[f32; 2]> = lv.iter().map(|&lvi| packed_uv[lvi]).collect();
             // Compute UV area, conformal stretch, and texel-density CV metrics

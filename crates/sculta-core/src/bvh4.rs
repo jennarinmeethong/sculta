@@ -239,6 +239,9 @@ impl Bvh4 {
         nodes.push(BvhNode4::EMPTY);
 
         let count = end - start;
+        if count >= 1024 {
+            crate::cancel::check();
+        }
         let mut ranges: SmallVec<[(usize, usize); 4]> = SmallVec::new();
         if count <= 4 {
             for k in 0..count {

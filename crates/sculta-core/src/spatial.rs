@@ -76,7 +76,7 @@ struct FastTri {
 
 fn mesh_tris(m: &PolyMesh) -> Vec<FastTri> {
     let mut out = Vec::with_capacity(m.faces.len() * 2);
-    for fi in 0..m.faces.len() {
+    for fi in crate::cancel::watch(0..m.faces.len()) {
         for [a, b, c] in m.triangulate_face(fi) {
             let va = m.verts[a];
             let vb = m.verts[b];
@@ -208,7 +208,7 @@ impl CornerColorField {
         }
         let mut tris = Vec::with_capacity(mesh.faces.len() * 2);
         let mut colors = Vec::with_capacity(mesh.faces.len() * 2);
-        for (fi, f) in mesh.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
             for t in mesh.triangulate_face_corners(fi) {
                 let [a, b, c] = t.map(|ci| mesh.verts[f.verts[ci]]);
                 tris.push(FastTri {
@@ -237,7 +237,7 @@ impl CornerColorField {
     /// point on the triangle nearest to a point just inside the face, so a corner on a color seam
     /// takes the side its face lies on; a face nearest to faces without colors gets none.
     pub(crate) fn paint(&self, out: &mut PolyMesh) {
-        for f in &mut out.faces {
+        for f in crate::cancel::watch(&mut out.faces) {
             let inv_n = 1.0 / f.verts.len().max(1) as f64;
             let centroid = f.verts.iter().fold(Vec3::ZERO, |s, &vi| s + out.verts[vi]) * inv_n;
             f.colors.clear();
@@ -488,12 +488,12 @@ fn closest_surfaces_with_bvh(
     if let Some(bvh) = bvh_b {
         // Order triangles of `a` by lower-bound distance to `bounds_b` so the tightest bound is found immediately.
         let mut order: Vec<(f64, u32)> = Vec::with_capacity(a.len());
-        for (i, ta) in a.iter().enumerate() {
+        for (i, ta) in crate::cancel::watch(a.iter().enumerate()) {
             order.push((aabb_dist_sq(&ta.aabb, bounds_b), i as u32));
         }
         order.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
         let mut best = (f64::INFINITY, Vec3::ZERO, Vec3::ZERO);
-        for &(lb, ai) in &order {
+        for &(lb, ai) in crate::cancel::watch(&order) {
             if lb >= best.0 {
                 break;
             }
@@ -504,7 +504,7 @@ fn closest_surfaces_with_bvh(
         return best;
     }
     let mut best = (f64::INFINITY, Vec3::ZERO, Vec3::ZERO);
-    for ta in a {
+    for ta in crate::cancel::watch(a) {
         if aabb_dist_sq(&ta.aabb, bounds_b) >= best.0 {
             continue;
         }
@@ -537,13 +537,13 @@ fn closest_surfaces_with_bvh(
 fn has_contained_component(mesh: &PolyMesh, other: &[FastTri], bounds: &Aabb) -> bool {
     use crate::invariants::{dsu_find, dsu_union};
     let mut parents: Vec<u32> = (0..mesh.verts.len() as u32).collect();
-    for face in &mesh.faces {
+    for face in crate::cancel::watch(&mesh.faces) {
         for pair in face.verts.windows(2) {
             dsu_union(&mut parents, pair[0] as u32, pair[1] as u32);
         }
     }
     let mut checked = vec![false; parents.len()];
-    for face in &mesh.faces {
+    for face in crate::cancel::watch(&mesh.faces) {
         let Some(&vertex) = face.verts.first() else {
             continue;
         };
@@ -712,12 +712,12 @@ fn has_deep_penetration(
 
     // 1. BVH-accelerated overlap: only test triangle pairs whose AABBs actually touch.
     let mut cands: Vec<u32> = Vec::with_capacity(32);
-    for ta in tris_a {
+    for ta in crate::cancel::watch(tris_a) {
         if aabb_dist_sq(&ta.aabb, bbb) > 0.0 {
             continue;
         }
         bvh_b.query_overlap(&ta.aabb, &mut cands);
-        for &bi in &cands {
+        for &bi in crate::cancel::watch(&cands) {
             let tb = &tris_b[bi as usize];
             if aabb_dist_sq(&ta.aabb, &tb.aabb) > 0.0 {
                 continue;
@@ -737,7 +737,7 @@ fn has_deep_penetration(
     // 2. Check whether any inward-nudged face centroid of A is strictly inside B (catches full containment).
     let check_centroids =
         |src: &[FastTri], dst: &[FastTri], dst_bvh: &SpatialBvh, dst_bb: &Aabb| -> bool {
-            for t in src {
+            for t in crate::cancel::watch(src) {
                 if aabb_dist_sq(&t.aabb, dst_bb) > 0.0 {
                     continue;
                 }
@@ -846,7 +846,7 @@ pub fn section_z(mesh: &PolyMesh, z: f64) -> SectionReport {
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
 
-    for fi in 0..mesh.faces.len() {
+    for fi in crate::cancel::watch(0..mesh.faces.len()) {
         for [ia, ib, ic] in mesh.triangulate_face(fi) {
             let v = [mesh.verts[ia], mesh.verts[ib], mesh.verts[ic]];
             let d = [v[0].z - z, v[1].z - z, v[2].z - z];
@@ -908,7 +908,7 @@ pub fn section_z(mesh: &PolyMesh, z: f64) -> SectionReport {
 
     let mut area2 = 0.0f64;
     let mut perimeter = 0.0f64;
-    for &(a, b) in &segs {
+    for &(a, b) in crate::cancel::watch(&segs) {
         area2 += a.0 * b.1 - b.0 * a.1;
         perimeter += (b.0 - a.0).hypot(b.1 - a.1);
     }
@@ -926,7 +926,7 @@ pub fn section_z(mesh: &PolyMesh, z: f64) -> SectionReport {
 
     let mut used = vec![false; segs.len()];
     let mut loops = 0usize;
-    for start in 0..segs.len() {
+    for start in crate::cancel::watch(0..segs.len()) {
         if used[start] {
             continue;
         }
@@ -941,7 +941,7 @@ pub fn section_z(mesh: &PolyMesh, z: f64) -> SectionReport {
             }
             let mut next_idx = None;
             let mut best_d2 = match_tol2;
-            for j in 0..segs.len() {
+            for j in crate::cancel::watch(0..segs.len()) {
                 if used[j] {
                     continue;
                 }

@@ -124,7 +124,7 @@ impl MeshInvariants {
         let mut vol6 = 0.0f64;
         let mut surface_area = 0.0f64;
 
-        for (fi, f) in mesh.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
             let fv = &f.verts;
             let n = fv.len();
             if fv.iter().any(|&vi| vi >= verts) {
@@ -218,7 +218,7 @@ impl MeshInvariants {
                     return None;
                 }
                 let mut parent: Vec<u32> = (0..verts as u32).collect();
-                for f in &mesh.faces {
+                for f in crate::cancel::watch(&mesh.faces) {
                     let r = f.verts[0] as u32;
                     for &vi in &f.verts[1..] {
                         dsu_union(&mut parent, r, vi as u32);
@@ -226,7 +226,7 @@ impl MeshInvariants {
                 }
                 let mut seen = vec![false; verts];
                 let mut n_comp = 0usize;
-                for f in &mesh.faces {
+                for f in crate::cancel::watch(&mesh.faces) {
                     let r = dsu_find(&mut parent, f.verts[0] as u32) as usize;
                     if !seen[r] {
                         seen[r] = true;
@@ -253,7 +253,7 @@ impl MeshInvariants {
                         grouped[*slot as usize] = he;
                         *slot += 1;
                     }
-                    for k in 0..verts {
+                    for k in crate::cancel::watch(0..verts) {
                         let bucket = &mut grouped[start[k] as usize..start[k + 1] as usize];
                         if bucket.len() > 1 {
                             bucket.sort_unstable_by_key(|&(_, v, f, d)| (v, f, d));
@@ -269,7 +269,9 @@ impl MeshInvariants {
 
                 let mut i = 0;
                 let m = half_edges.len();
+                let mut ticker = crate::cancel::Ticker::new();
                 while i < m {
+                    ticker.tick(1);
                     let u = half_edges[i].0;
                     let v = half_edges[i].1;
                     let f0 = half_edges[i].2;
@@ -314,7 +316,7 @@ impl MeshInvariants {
                 let mut corners: Vec<(u32, u32)> = vec![(0, 0); acc as usize];
                 let mut cursor: Vec<u32> = offsets[..verts].to_vec();
                 let mut dedup_buf: SmallVec<[usize; 8]> = SmallVec::new();
-                for f in &mesh.faces {
+                for f in crate::cancel::watch(&mesh.faces) {
                     let fv = &f.verts;
                     let n = fv.len();
                     if n < 3 || fv.iter().any(|&vi| vi >= verts) {
@@ -355,7 +357,7 @@ impl MeshInvariants {
                 let mut last_corner: Vec<u32> = vec![u32::MAX; verts];
                 let mut touched_nbrs: Vec<u32> = Vec::with_capacity(32);
                 let mut v_parent: Vec<u32> = Vec::with_capacity(32);
-                for v in 0..verts {
+                for v in crate::cancel::watch(0..verts) {
                     let start = offsets[v] as usize;
                     let end = offsets[v + 1] as usize;
                     let deg = end - start;
@@ -396,7 +398,7 @@ impl MeshInvariants {
                 }
 
                 let mut components = 0usize;
-                for fi in 0..faces as u32 {
+                for fi in crate::cancel::watch(0..faces as u32) {
                     if dsu_find(&mut parent, fi) == fi {
                         components += 1;
                     }

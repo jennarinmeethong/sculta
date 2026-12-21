@@ -361,7 +361,7 @@ fn fit_circle_2d(pts: &[(f64, f64)]) -> Option<(f64, f64, f64)> {
 
 fn build_face_adjacency(mesh: &PolyMesh, face_valid: &[bool]) -> Vec<Vec<usize>> {
     let mut edge_faces: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if !face_valid[fi] {
             continue;
         }
@@ -377,7 +377,7 @@ fn build_face_adjacency(mesh: &PolyMesh, face_valid: &[bool]) -> Vec<Vec<usize>>
         }
     }
     let mut face_adj: Vec<Vec<usize>> = vec![Vec::new(); mesh.faces.len()];
-    for faces in edge_faces.values() {
+    for faces in crate::cancel::watch(edge_faces.values()) {
         for i in 0..faces.len() {
             for j in (i + 1)..faces.len() {
                 let a = faces[i];
@@ -410,7 +410,7 @@ fn segment_coplanar_patches(
     let coplanar_cos = 1.5_f64.to_radians().cos();
     let plane_tol = (1e-4 * diag).max(1e-6);
 
-    for seed in 0..nf {
+    for seed in crate::cancel::watch(0..nf) {
         if patch_of_face[seed].is_some() || face_a[seed] <= 1e-12 || face_n[seed].len_sq() < 0.5 {
             continue;
         }
@@ -428,7 +428,9 @@ fn segment_coplanar_patches(
         let mut c_acc = Vec3::ZERO;
         let mut bb = Aabb::empty();
 
+        let mut ticker = crate::cancel::Ticker::new();
         while let Some(fi) = queue.pop_front() {
+            ticker.tick(1);
             faces.push(fi);
             let a = face_a[fi];
             area_sum += a;
@@ -503,7 +505,7 @@ fn detect_analytic_cylinders(
     }
     let mut groups: Vec<AnalyticCylGroup> = Vec::new();
 
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if !face_valid[fi] {
             continue;
         }
@@ -529,7 +531,7 @@ fn detect_analytic_cylinders(
     }
 
     let mut out = Vec::new();
-    for g in groups {
+    for g in crate::cancel::watch(groups) {
         let AnalyticSurface::Cylinder {
             origin,
             axis: raw_axis,
@@ -646,7 +648,7 @@ fn detect_cylinders(
 ) -> (Vec<CylindricalFeature>, Vec<bool>) {
     let np = patches.len();
     let mut patch_adj: Vec<Vec<usize>> = vec![Vec::new(); np];
-    for (fi, nbs) in face_adj.iter().enumerate() {
+    for (fi, nbs) in crate::cancel::watch(face_adj.iter().enumerate()) {
         let Some(pa) = patch_of_face[fi] else {
             continue;
         };
@@ -670,7 +672,7 @@ fn detect_cylinders(
     let mut cylinders =
         detect_analytic_cylinders(mesh, patch_of_face, face_valid, face_c, diag, &mut claimed);
 
-    for p0 in 0..np {
+    for p0 in crate::cancel::watch(0..np) {
         if claimed[p0] {
             continue;
         }
@@ -701,7 +703,9 @@ fn detect_cylinders(
         cluster_set.insert(p0);
         queue.push_back(p0);
 
+        let mut ticker = crate::cancel::Ticker::new();
         while let Some(cur) = queue.pop_front() {
+            ticker.tick(1);
             cluster.push(cur);
             for &nb in &patch_adj[cur] {
                 if claimed[nb] || cluster_set.contains(&nb) {
@@ -724,7 +728,7 @@ fn detect_cylinders(
 
         // Refine cylinder axis from all smooth internal pairs in the cluster.
         let mut axis_acc = Vec3::ZERO;
-        for &a in &cluster {
+        for &a in crate::cancel::watch(&cluster) {
             for &b in &patch_adj[a] {
                 if b > a && cluster_set.contains(&b) {
                     let cross = patches[a].normal.cross(patches[b].normal);
@@ -1028,7 +1032,7 @@ fn detect_symmetry(
     };
 
     let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::with_capacity(mesh.verts.len());
-    for (vi, &v) in mesh.verts.iter().enumerate() {
+    for (vi, &v) in crate::cancel::watch(mesh.verts.iter().enumerate()) {
         if v.is_finite() {
             grid.entry(cell_of(v)).or_default().push(vi);
         }
@@ -1038,7 +1042,7 @@ fn detect_symmetry(
     let point_on_surface = |p: Vec3, cache: &mut Option<Vec<([Vec3; 3], Aabb)>>| -> bool {
         let tris = cache.get_or_insert_with(|| {
             let mut out = Vec::with_capacity(mesh.faces.len() * 2);
-            for (fi, &ok) in face_valid.iter().enumerate() {
+            for (fi, &ok) in crate::cancel::watch(face_valid.iter().enumerate()) {
                 if !ok {
                     continue;
                 }
@@ -1057,7 +1061,7 @@ fn detect_symmetry(
             }
             out
         });
-        for &(tri, ref tbb) in tris.iter() {
+        for &(tri, ref tbb) in crate::cancel::watch(tris.iter()) {
             if p.x < tbb.min.x - tol
                 || p.x > tbb.max.x + tol
                 || p.y < tbb.min.y - tol
@@ -1090,7 +1094,7 @@ fn detect_symmetry(
         let mut checked = 0usize;
         let mut misses = 0usize;
         let max_misses = ((mesh.verts.len() / v_stride) / 100).max(2);
-        for vi in (0..mesh.verts.len()).step_by(v_stride) {
+        for vi in crate::cancel::watch((0..mesh.verts.len()).step_by(v_stride)) {
             let v = mesh.verts[vi];
             if !v.is_finite() {
                 continue;
@@ -1103,7 +1107,7 @@ fn detect_symmetry(
                 for dy in -1..=1 {
                     for dz in -1..=1 {
                         if let Some(bucket) = grid.get(&(cx + dx, cy + dy, cz + dz)) {
-                            for &ovi in bucket {
+                            for &ovi in crate::cancel::watch(bucket) {
                                 if (mesh.verts[ovi] - mirrored).len_sq() <= tol2 {
                                     found = true;
                                     break 'search;
@@ -1129,7 +1133,7 @@ fn detect_symmetry(
         let mut f_checked = 0usize;
         let mut f_misses = 0usize;
         let max_f_misses = ((mesh.faces.len() / f_stride) / 100).max(1);
-        for fi in (0..mesh.faces.len()).step_by(f_stride) {
+        for fi in crate::cancel::watch((0..mesh.faces.len()).step_by(f_stride)) {
             if !face_valid[fi] || face_a[fi] <= 1e-10 {
                 continue;
             }
@@ -1225,7 +1229,7 @@ fn estimate_wall_thickness(
     diag: f64,
 ) -> Option<WallThicknessReport> {
     let mut tris: Vec<RayTri> = Vec::with_capacity(mesh.faces.len() * 2);
-    for (fi, &valid) in face_valid.iter().enumerate().take(mesh.faces.len()) {
+    for (fi, &valid) in crate::cancel::watch(face_valid.iter().enumerate().take(mesh.faces.len())) {
         if !valid {
             continue;
         }
@@ -1296,14 +1300,14 @@ fn estimate_wall_thickness(
     let eps = (1e-5 * diag).max(1e-7);
     let mut distances: Vec<f64> = Vec::with_capacity(sample_faces.len());
 
-    for fi in sample_faces {
+    for fi in crate::cancel::watch(sample_faces) {
         let fn0 = face_n[fi];
         let dir = -fn0;
         let orig = face_c[fi] + dir * eps;
 
         let mut best_t = f64::INFINITY;
         let mut best_dot = 0.0;
-        for tri in &tris {
+        for tri in crate::cancel::watch(&tris) {
             if !ray_hits_aabb(orig, dir, &tri.aabb, best_t) {
                 continue;
             }
@@ -1375,7 +1379,7 @@ pub fn extract_features(mesh: &PolyMesh) -> MeshFeatures {
         .collect();
 
     let mut bb = Aabb::empty();
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if !face_valid[fi] {
             continue;
         }
@@ -1513,7 +1517,7 @@ fn exact_analytic_plane(mesh: &PolyMesh, patch: &CoplanarPatch, diag: f64) -> Op
     if n.dot(patch.normal) < 0.999 {
         return None;
     }
-    for &fi in &patch.faces {
+    for &fi in crate::cancel::watch(&patch.faces) {
         let sr = mesh.faces[fi].surface?;
         let s = *mesh.surfaces.get(sr.id as usize)?;
         if !first_surf.same_oriented_plane(first_sr.same_sense, &s, sr.same_sense, tol) {

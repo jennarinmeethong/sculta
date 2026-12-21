@@ -580,7 +580,7 @@ fn subdivide_tri_local(
     cuts.clear();
     coplanar_cands.clear();
 
-    for &ci in cands {
+    for &ci in crate::cancel::watch(cands) {
         let tb = &other_tris[ci as usize];
         let d0 = ta.normal.dot(tb.v[0]) - ta.w;
         let d1 = ta.normal.dot(tb.v[1]) - ta.w;
@@ -656,7 +656,9 @@ fn subdivide_tri_local(
     scratch_a.push((init, ta.aabb));
 
     let mut did_split = false;
+    let mut ticker = crate::cancel::Ticker::new();
     for cut in cuts.iter() {
+        ticker.tick(scratch_a.len());
         // Hard OOM guard on pathological/self-intersecting fuzzed meshes
         if scratch_a.len() >= 4096 {
             break;
@@ -777,7 +779,7 @@ fn classify_point_vs_mesh(
     // Check if `p` lies on a coplanar triangle of `other`, by the normal test `subdivide_tri_local`
     // splits with: a nearly parallel pair it cut along their crossing line is classified by winding
     // on both sides of it, never as coplanar on the fragments that happen to lie within 1e-5 of it.
-    for &ci in local_cands {
+    for &ci in crate::cancel::watch(local_cands) {
         let tb = &other_tris[ci as usize];
         let dn = n_p.dot(tb.normal);
         if dn.abs() > 1.0 - 1e-6 && (tb.normal.dot(p) - tb.w).abs() < 1e-5 && point_in_tri_3d(p, tb)
@@ -1099,7 +1101,7 @@ fn extract_tris(
     let cap = mesh.faces.len() * 2;
     let mut out = Vec::with_capacity(cap);
     let mut meta = Vec::with_capacity(cap);
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         let face_op_id = override_op_id.unwrap_or(f.op_id);
         let tid = intern_tags(&f.tags, extra_tag, face_op_id, tag_table);
         let tid = ColorSrc::intern(mesh, fi, nf_frame, tid, color_srcs);
@@ -1249,7 +1251,7 @@ fn arrangement_segments(
 ) -> bool {
     segs.clear();
     coplanar_cands.clear();
-    for &ci in cands {
+    for &ci in crate::cancel::watch(cands) {
         let tb = &other_tris[ci as usize];
         let d = [tb.v[0], tb.v[1], tb.v[2]].map(|p| t.normal.dot(p) - t.w);
         if d.iter().all(|&x| x > PLANE_EPS) || d.iter().all(|&x| x < -PLANE_EPS) {
@@ -1378,7 +1380,7 @@ fn arrangement_cdt(
     for &p in steiner {
         order.push((false, 0, p));
     }
-    for (si, &(p, q)) in segs.iter().enumerate() {
+    for (si, &(p, q)) in crate::cancel::watch(segs.iter().enumerate()) {
         let base = (2 * si + 1) as u32;
         order.push((is_interior(p), base, p));
         order.push((is_interior(q), base + 1, q));
@@ -1387,7 +1389,7 @@ fn arrangement_cdt(
     let mut seg_idx: SmallVec<[u32; 64]> = SmallVec::new();
     seg_idx.resize(segs.len() * 2, u32::MAX);
     let merge_sq = ARR_MERGE * ARR_MERGE;
-    for &(_, slot, p) in &order {
+    for &(_, slot, p) in crate::cancel::watch(&order) {
         if let Some(&(_, existing_vi)) = ends.iter().find(|&&(e, _)| (e - p).len_sq() <= merge_sq) {
             if slot > 0 {
                 seg_idx[(slot - 1) as usize] = existing_vi;
@@ -1410,7 +1412,7 @@ fn arrangement_cdt(
             seg_idx[(slot - 1) as usize] = vi;
         }
     }
-    for si in 0..segs.len() {
+    for si in crate::cancel::watch(0..segs.len()) {
         let a = seg_idx[2 * si];
         let b = seg_idx[2 * si + 1];
         if a == u32::MAX || b == u32::MAX {
@@ -1543,7 +1545,7 @@ fn split_tri_arrangement(
     let n_regions = cdt_scratch.compute_regions();
     cdt_scratch.rep.clear();
     cdt_scratch.rep.resize(n_regions, (-1.0, 0));
-    for ti in 0..nt {
+    for ti in crate::cancel::watch(0..nt) {
         let a2 = cdt_scratch.cdt.area2(ti);
         let r = &mut cdt_scratch.rep[cdt_scratch.label[ti] as usize];
         if a2 > r.0 {
@@ -1552,7 +1554,7 @@ fn split_tri_arrangement(
     }
     cdt_scratch.keep.clear();
     cdt_scratch.keep.reserve(n_regions);
-    for r_idx in 0..n_regions {
+    for r_idx in crate::cancel::watch(0..n_regions) {
         let ti = cdt_scratch.rep[r_idx].1;
         let tri = cdt_scratch.cdt.t[ti];
         let c = (cdt_scratch.pts3[tri[0] as usize]
@@ -1565,7 +1567,7 @@ fn split_tri_arrangement(
             classify_point_vs_mesh(c, t.normal, other_tris, other_bvh, coplanar_cands),
         ));
     }
-    for ti in 0..nt {
+    for ti in crate::cancel::watch(0..nt) {
         if let Some(flip) = cdt_scratch.keep[cdt_scratch.label[ti] as usize] {
             let tri = cdt_scratch.cdt.t[ti];
             push_out_tri(
@@ -1669,7 +1671,7 @@ fn process_csg_side(
             }
             continue;
         }
-        for (poly, _) in &scratch_a {
+        for (poly, _) in crate::cancel::watch(&scratch_a) {
             let mut c = Vec3::ZERO;
             for &v in poly {
                 c += v;
@@ -1992,6 +1994,7 @@ impl<'a> PreparedCsgA<'a> {
                 // A panic on the worker side must not turn into a silently missing half of the result.
                 let out_b = h_b.join().unwrap_or_else(|p| std::panic::resume_unwind(p));
                 out_a.extend(out_b);
+                crate::cancel::check();
                 out_a
             })
         } else {
@@ -2155,7 +2158,7 @@ impl SavedSplice {
         let mut patch_it = self.removed_patch.iter().peekable();
         let mut attr_it = self.saved_attrs.iter().peekable();
         let mut ki = 0usize;
-        for fi in 0..self.orig_nf {
+        for fi in crate::cancel::watch(0..self.orig_nf) {
             if let Some((_, pf)) = patch_it.next_if(|(pfi, _)| *pfi == fi) {
                 out.faces.push(pf.clone());
             } else if ki < self.kept_len {
@@ -2190,7 +2193,7 @@ impl LocalPatch {
             return None;
         }
         let mut windows: Vec<Aabb> = Vec::new();
-        for comp in connected_face_groups(b) {
+        for comp in crate::cancel::watch(connected_face_groups(b)) {
             let mut bb = Aabb::empty();
             for fi in comp {
                 for &vi in &b.faces[fi].verts {
@@ -2236,7 +2239,7 @@ impl LocalPatch {
         // Patch = faces with a triangle that truly meets a padded window (exact separating-axis
         // test: the long slivers of a triangulated plate only count where they pass near B).
         let mut in_patch = vec![false; nf];
-        for (fi, f) in a.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(a.faces.iter().enumerate()) {
             let mut fb_w = Aabb::empty();
             for &vi in &f.verts {
                 fb_w.include(*a.verts.get(vi)?);
@@ -2291,8 +2294,9 @@ impl LocalPatch {
             }
         }
         touched_e.sort_unstable();
+        crate::cancel::check();
         touched_e.dedup();
-        for (fi, f) in a.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(a.faces.iter().enumerate()) {
             if in_patch[fi] {
                 continue;
             }
@@ -2324,7 +2328,7 @@ impl LocalPatch {
             Vec::with_capacity(n_patch),
             Vec::with_capacity(nf - n_patch),
         );
-        for (fi, f) in a.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(a.faces.iter().enumerate()) {
             let used = if in_patch[fi] {
                 patch.push(fi);
                 &mut used_patch
@@ -2340,7 +2344,7 @@ impl LocalPatch {
             .filter(|&v| used_patch[v] && used_keep[v])
             .map(|v| (Frozen::key(nf_frame.to_norm(a.verts[v])), v))
             .collect();
-        seam_keys.sort_unstable();
+        crate::cancel::sort_unstable(&mut seam_keys);
         let mut patch_vkeys: Vec<([u64; 3], usize)> = (0..nv)
             .filter(|&v| used_patch[v])
             .map(|v| (Frozen::key(nf_frame.to_norm(a.verts[v])), v))
@@ -2356,7 +2360,7 @@ impl LocalPatch {
             for &(_, sv) in &seam_keys {
                 seam_bb_w.include(a.verts[sv]);
             }
-            for (v, &p) in a.verts.iter().enumerate() {
+            for (v, &p) in crate::cancel::watch(a.verts.iter().enumerate()) {
                 if used_keep[v]
                     && !used_patch[v]
                     && p.x >= seam_bb_w.min.x
@@ -2378,7 +2382,7 @@ impl LocalPatch {
         let is_seam_v = |v: usize| used_patch[v] && used_keep[v];
         let mut seam_keep_pos: Vec<usize> = Vec::new();
         let mut seam_keep_faces: Vec<usize> = Vec::new();
-        for (ki, &fi) in keep.iter().enumerate() {
+        for (ki, &fi) in crate::cancel::watch(keep.iter().enumerate()) {
             if a.faces[fi].verts.iter().any(|&v| is_seam_v(v)) {
                 seam_keep_pos.push(ki);
                 seam_keep_faces.push(fi);
@@ -2386,7 +2390,7 @@ impl LocalPatch {
         }
         let edge_list = |faces: &[usize]| -> Vec<u64> {
             let mut out = Vec::new();
-            for &fi in faces {
+            for &fi in crate::cancel::watch(faces) {
                 let fv = &a.faces[fi].verts;
                 let n = fv.len();
                 for i in 0..n {
@@ -2444,7 +2448,7 @@ impl LocalPatch {
             })
         };
         let mut a_bounds_w = Aabb::empty();
-        for &p in &a.verts {
+        for &p in crate::cancel::watch(&a.verts) {
             a_bounds_w.include(p);
         }
         let a_bounds = if a_bounds_w.is_valid() {
@@ -2510,7 +2514,7 @@ impl LocalPatch {
         let mut new_world_verts: Vec<Vec3> = Vec::new();
         let mut seam_hit = vec![false; self.seam_keys.len()];
         let mut remap: Vec<usize> = Vec::with_capacity(patch_verts.len());
-        for &p in &patch_verts {
+        for &p in crate::cancel::watch(&patch_verts) {
             let key = Frozen::key(p);
             if let Ok(i) = self.seam_keys.binary_search_by(|e| e.0.cmp(&key)) {
                 seam_hit[i] = true;
@@ -2527,7 +2531,7 @@ impl LocalPatch {
         if seam_hit.contains(&false) {
             return None;
         }
-        for f in &mut patch_faces {
+        for f in crate::cancel::watch(&mut patch_faces) {
             for vi in &mut f.verts {
                 *vi = remap[*vi];
             }
@@ -2546,7 +2550,7 @@ impl LocalPatch {
             .iter()
             .map(|&ki| &a.faces[self.keep[ki]])
             .chain(patch_faces.iter());
-        for f in relevant_faces {
+        for f in crate::cancel::watch(relevant_faces) {
             let n = f.verts.len();
             for i in 0..n {
                 let (u, v) = (f.verts[i], f.verts[(i + 1) % n]);
@@ -2559,9 +2563,11 @@ impl LocalPatch {
                 }
             }
         }
-        half.sort_unstable();
+        crate::cancel::sort_unstable(&mut half);
         let mut i = 0;
+        let mut ticker = crate::cancel::Ticker::new();
         while i < half.len() {
+            ticker.tick(1);
             let mut j = i + 1;
             while j < half.len() && half[j] >> 1 == half[i] >> 1 {
                 j += 1;
@@ -2574,7 +2580,7 @@ impl LocalPatch {
         // Vertex links: every vertex the rebuilt faces use must have one closed fan around it.
         // Only kept faces in `seam_keep_pos` and the rebuilt faces can touch a vertex in `in_patch_v`.
         let mut in_patch_v = vec![false; total_nv];
-        for f in &patch_faces {
+        for f in crate::cancel::watch(&patch_faces) {
             for &vi in &f.verts {
                 in_patch_v[vi] = true;
             }
@@ -2603,7 +2609,7 @@ impl LocalPatch {
         out.verts.extend(prep.new_world_verts);
         out.faces
             .reserve_exact(self.keep.len() + prep.patch_faces.len());
-        for &fi in &self.keep {
+        for &fi in crate::cancel::watch(&self.keep) {
             let mut f = a.faces[fi].clone();
             // Same attributes a global boolean gives every surviving face of A: its colors, and no UVs.
             f.op_id = op_id;
@@ -2643,7 +2649,7 @@ impl LocalPatch {
         let mut removed_patch = Vec::with_capacity(self.patch.len());
         let mut saved_attrs: Vec<SavedFaceAttr> = Vec::new();
         let mut ki = 0usize;
-        for (fi, mut f) in a.faces.drain(..).enumerate() {
+        for (fi, mut f) in crate::cancel::watch(a.faces.drain(..).enumerate()) {
             if ki < kept_len && self.keep[ki] == fi {
                 kept_op_ids.push(f.op_id);
                 if !f.uvs.is_empty() {
@@ -2664,7 +2670,7 @@ impl LocalPatch {
         let pre_nv = out.verts.len();
         let mut used = vec![false; pre_nv];
         let mut used_count = 0usize;
-        for f in &out.faces {
+        for f in crate::cancel::watch(&out.faces) {
             for &vi in &f.verts {
                 if !used[vi] {
                     used[vi] = true;
@@ -2674,7 +2680,7 @@ impl LocalPatch {
         }
         let kept_to_orig_v = if used_count < pre_nv {
             let mut inv_v = Vec::with_capacity(orig_nv.min(used_count));
-            for (old_vi, &u) in used[..orig_nv].iter().enumerate() {
+            for (old_vi, &u) in crate::cancel::watch(used[..orig_nv].iter().enumerate()) {
                 if u {
                     inv_v.push(old_vi);
                 }
@@ -2718,7 +2724,7 @@ fn pinched_vertex_count_faces<'a>(
     only: Option<&[bool]>,
 ) -> usize {
     let mut wedges: Vec<(usize, usize, usize)> = Vec::with_capacity(face_hint * 3);
-    for f in faces {
+    for f in crate::cancel::watch(faces) {
         let n = f.verts.len();
         for i in 0..n {
             let v = f.verts[i];
@@ -2727,10 +2733,12 @@ fn pinched_vertex_count_faces<'a>(
             }
         }
     }
-    wedges.sort_unstable();
+    crate::cancel::sort_unstable(&mut wedges);
     let mut pinched = 0;
     let mut i = 0;
+    let mut ticker = crate::cancel::Ticker::new();
     while i < wedges.len() {
+        ticker.tick(1);
         let mut j = i + 1;
         while j < wedges.len() && wedges[j].0 == wedges[i].0 {
             j += 1;
@@ -2769,7 +2777,7 @@ fn extract_tris_of(
     let cap = faces.len() * 2;
     let mut out = Vec::with_capacity(cap);
     let mut meta = Vec::with_capacity(cap);
-    for &fi in faces {
+    for &fi in crate::cancel::watch(faces) {
         let f = &mesh.faces[fi];
         let tid = intern_tags(&f.tags, None, f.op_id, tag_table);
         let tid = ColorSrc::intern(mesh, fi, nf_frame, tid, color_srcs);
@@ -2801,7 +2809,7 @@ fn extract_tris_geom_only(
     out: &mut Vec<Tri>,
 ) {
     out.reserve(faces.len() * 2);
-    for &fi in faces {
+    for &fi in crate::cancel::watch(faces) {
         for [a, b, c] in mesh.triangulate_face(fi) {
             if let Some(tri) = Tri::from_verts(
                 nf_frame.to_norm(mesh.verts[a]),
@@ -2825,7 +2833,7 @@ fn conform_touching_edges(mesh: &mut PolyMesh, fz: &Frozen) {
     let frozen = fz.mask(&mesh.verts);
     for _ in 0..4 {
         let mut keys: Vec<(u64, i32)> = Vec::with_capacity(mesh.faces.len() * 3);
-        for f in &mesh.faces {
+        for f in crate::cancel::watch(&mesh.faces) {
             let n = f.verts.len();
             for k in 0..n {
                 let (u, v) = (f.verts[k], f.verts[(k + 1) % n]);
@@ -2836,10 +2844,12 @@ fn conform_touching_edges(mesh: &mut PolyMesh, fz: &Frozen) {
                 keys.push((((lo as u64) << 32) | hi as u64, s));
             }
         }
-        keys.sort_unstable();
+        crate::cancel::sort_unstable(&mut keys);
         let mut unbalanced: Vec<u64> = Vec::new();
         let mut i = 0;
+        let mut ticker = crate::cancel::Ticker::new();
         while i < keys.len() {
+            ticker.tick(1);
             let mut j = i;
             let mut sum = 0;
             while j < keys.len() && keys[j].0 == keys[i].0 {
@@ -2862,7 +2872,7 @@ fn conform_touching_edges(mesh: &mut PolyMesh, fz: &Frozen) {
         cand.dedup();
         let mut did_split = false;
         let n_faces = mesh.faces.len();
-        for fi in 0..n_faces {
+        for fi in crate::cancel::watch(0..n_faces) {
             if mesh.faces[fi].verts.len() != 3 {
                 continue;
             }
@@ -2885,7 +2895,7 @@ fn conform_touching_edges(mesh: &mut PolyMesh, fz: &Frozen) {
                 }
                 let tol_sq = 1e-18 * len_sq;
                 let mut hits: SmallVec<[(f64, usize); 4]> = SmallVec::new();
-                for &w in &cand {
+                for &w in crate::cancel::watch(&cand) {
                     if w == a_id || w == b_id || w == c_id {
                         continue;
                     }
@@ -2942,7 +2952,7 @@ fn split_touching_solids(mesh: &mut PolyMesh) -> bool {
     // Half-edge `h` is corner `k` of face `f` going `f[k] -> f[k + 1]`; `base[f] + k` indexes it.
     let mut base: Vec<u32> = Vec::with_capacity(mesh.faces.len() + 1);
     let mut total = 0u32;
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         base.push(total);
         total += f.verts.len() as u32;
     }
@@ -2953,7 +2963,7 @@ fn split_touching_solids(mesh: &mut PolyMesh) -> bool {
     }
     let mut he_face: Vec<u32> = Vec::with_capacity(nh);
     let mut keys: Vec<(u64, u32)> = Vec::with_capacity(nh);
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         let n = f.verts.len();
         for k in 0..n {
             let (u, v) = (f.verts[k], f.verts[(k + 1) % n]);
@@ -2965,7 +2975,7 @@ fn split_touching_solids(mesh: &mut PolyMesh) -> bool {
             keys.push((((lo as u64) << 32) | hi as u64, base[fi] + k as u32));
         }
     }
-    keys.sort_unstable();
+    crate::cancel::sort_unstable(&mut keys);
     let he_verts = |h: u32| -> (usize, usize) {
         let fi = he_face[h as usize] as usize;
         let f = &mesh.faces[fi].verts;
@@ -2984,7 +2994,9 @@ fn split_touching_solids(mesh: &mut PolyMesh) -> bool {
     let mut nm_fans: Vec<SmallVec<[u32; 8]>> = Vec::new();
     let mut normals: Vec<Option<Vec3>> = vec![None; mesh.faces.len()];
     let mut i = 0;
+    let mut ticker = crate::cancel::Ticker::new();
     while i < keys.len() {
+        ticker.tick(1);
         let mut j = i + 1;
         while j < keys.len() && keys[j].0 == keys[i].0 {
             j += 1;
@@ -3060,7 +3072,7 @@ fn split_touching_solids(mesh: &mut PolyMesh) -> bool {
         parent.clear();
         parent.extend(0..nh as u32);
         blocked.fill(false);
-        for h in 0..nh as u32 {
+        for h in crate::cancel::watch(0..nh as u32) {
             let (u, v) = he_verts(h);
             if u >= nv || v >= nv {
                 continue;
@@ -3080,7 +3092,7 @@ fn split_touching_solids(mesh: &mut PolyMesh) -> bool {
         // Where the solid wedges stay joined around both ends (their fans close through other
         // faces), the copies of the edge would share both endpoints: pair the empty wedges instead.
         let mut changed = false;
-        for (fi, fan) in nm_fans.iter().enumerate() {
+        for (fi, fan) in crate::cancel::watch(nm_fans.iter().enumerate()) {
             let mut ends: SmallVec<[(u32, u32); 4]> = SmallVec::new();
             for t in (0..fan.len()).step_by(2) {
                 let h = fan[t];
@@ -3106,7 +3118,7 @@ fn split_touching_solids(mesh: &mut PolyMesh) -> bool {
     // New vertex per extra fan, keyed by the fan's DSU root (lookup only, so order-independent).
     let mut extra: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
     let mut split_any = false;
-    for fi in 0..mesh.faces.len() {
+    for fi in crate::cancel::watch(0..mesh.faces.len()) {
         for k in 0..mesh.faces[fi].verts.len() {
             let v = mesh.faces[fi].verts[k];
             if v >= nv || blocked[v] {
@@ -3171,7 +3183,7 @@ fn assemble_clean_mesh(
     };
     // Stash `ot.tag_idx` in `f.op_id` while running weld/cancel/T-junction/simplify so zero heap
     // `String` tag clones occur for intermediate or collapsed faces; materialize tags once at end.
-    for ot in out_tris {
+    for ot in crate::cancel::watch(out_tris) {
         let i0 = intern_vert(ot.v[0], &mut m.verts);
         let i1 = intern_vert(ot.v[1], &mut m.verts);
         let i2 = intern_vert(ot.v[2], &mut m.verts);
@@ -3221,6 +3233,7 @@ fn assemble_clean_mesh(
     }
     if bad == 0 && m.faces.len() > 24 {
         let saved = m.clone();
+        crate::cancel::check();
         if simplify_and_flip(&mut m, fz, &[]) {
             if count_bad_or_unoriented_edges(&m, fz) > 0 {
                 m = saved;
@@ -3229,8 +3242,8 @@ fn assemble_clean_mesh(
                 // other's inside a face, which the self-intersection check rejects
                 // (wrong-nebula/sculta#802). Redo with those vertices kept, only when needed.
                 let contact = coincident_verts(&saved.verts);
-                // Bounded: this runs on every attempt of a boolean and cannot be cancelled
-                // midway. An unverified mesh stays as the normal cleanup left it.
+                // Bounded: this runs on every attempt of a boolean. An unverified mesh stays as
+                // the normal cleanup left it.
                 let si = |m: &PolyMesh| check_self_intersections(m, OVERLAP_WORLD_BUDGET);
                 if contact.contains(&true) && si(&m) == OverlapCheck::Overlap {
                     let mut kept = saved;
@@ -3244,7 +3257,7 @@ fn assemble_clean_mesh(
             }
         }
     }
-    for f in &mut m.faces {
+    for f in crate::cancel::watch(&mut m.faces) {
         let mut tid = f.op_id as usize;
         if f.op_id & COLOR_SRC_BIT != 0 {
             if let Some(src) = color_srcs.get((f.op_id & !COLOR_SRC_BIT) as usize) {
@@ -3277,7 +3290,7 @@ fn seal_micro_tri_holes(mesh: &mut PolyMesh, fz: &Frozen) -> bool {
     }
     let fmask = fz.mask(&mesh.verts);
     let mut half_edges: Vec<(u64, usize, usize, u32)> = Vec::with_capacity(nf * 3);
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if f.verts.len() != 3 {
             continue;
         }
@@ -3296,11 +3309,14 @@ fn seal_micro_tri_holes(mesh: &mut PolyMesh, fz: &Frozen) -> bool {
         }
     }
     half_edges.sort_unstable_by_key(|&(ek, _, _, fi)| (ek, fi));
+    crate::cancel::check();
 
     // Collect strictly naked boundary half-edges `(u -> v)` (undirected count == 1)
     let mut b_edges: Vec<(usize, usize, u32)> = Vec::new();
     let mut i = 0;
+    let mut ticker = crate::cancel::Ticker::new();
     while i < half_edges.len() {
+        ticker.tick(1);
         let ek = half_edges[i].0;
         let mut j = i + 1;
         while j < half_edges.len() && half_edges[j].0 == ek {
@@ -3318,7 +3334,7 @@ fn seal_micro_tri_holes(mesh: &mut PolyMesh, fz: &Frozen) -> bool {
     // Match 3-cycles `(a -> b), (b -> c), (c -> a)` where each vertex has unique outgoing edge
     let mut used = vec![false; b_edges.len()];
     let mut added = false;
-    for i0 in 0..b_edges.len() {
+    for i0 in crate::cancel::watch(0..b_edges.len()) {
         if used[i0] {
             continue;
         }
@@ -3370,7 +3386,7 @@ fn seal_micro_tri_holes(mesh: &mut PolyMesh, fz: &Frozen) -> bool {
     // split edge `(a, b)` at `m` after `(a, m)` saturated on an adjacent sheet). Morphing corner
     // `a` -> `m` produces `[b, m, c]`, closing all 4 boundary half-edges whenever winding matches.
     let mut morphed = false;
-    for i0 in 0..b_edges.len() {
+    for i0 in crate::cancel::watch(0..b_edges.len()) {
         if used[i0] {
             continue;
         }
@@ -3445,7 +3461,7 @@ fn fix_isolated_flipped_faces(mesh: &mut PolyMesh) {
         return;
     }
     let mut half_edges: Vec<(u64, u32, u8)> = Vec::with_capacity(nf * 3);
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if f.verts.len() != 3 {
             continue;
         }
@@ -3463,9 +3479,12 @@ fn fix_isolated_flipped_faces(mesh: &mut PolyMesh) {
         }
     }
     half_edges.sort_unstable_by_key(|&(ek, fi, _)| (ek, fi));
+    crate::cancel::check();
     let mut bad_edge_cnt = vec![0u8; nf];
     let mut i = 0;
+    let mut ticker = crate::cancel::Ticker::new();
     while i < half_edges.len() {
+        ticker.tick(1);
         let ek = half_edges[i].0;
         let mut j = i + 1;
         while j < half_edges.len() && half_edges[j].0 == ek {
@@ -3477,7 +3496,7 @@ fn fix_isolated_flipped_faces(mesh: &mut PolyMesh) {
         }
         i = j;
     }
-    for (fi, &cnt) in bad_edge_cnt.iter().enumerate() {
+    for (fi, &cnt) in crate::cancel::watch(bad_edge_cnt.iter().enumerate()) {
         if cnt == 3 && mesh.faces[fi].verts.len() == 3 {
             mesh.faces[fi].verts.swap(1, 2);
             if let Some(sr) = mesh.faces[fi].surface {
@@ -3507,7 +3526,7 @@ fn unfold_coplanar_slivers(mesh: &mut PolyMesh, mut undo: Option<&mut FaceVertsU
     for _pass in 0..4 {
         // Build sorted undirected edge -> incident face list (zero HashMap)
         let mut edge_inc: Vec<(u64, u32, u8)> = Vec::with_capacity(nf * 3);
-        for (fi, f) in mesh.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
             if f.verts.len() != 3 {
                 continue;
             }
@@ -3525,7 +3544,7 @@ fn unfold_coplanar_slivers(mesh: &mut PolyMesh, mut undo: Option<&mut FaceVertsU
                 edge_inc.push(((lo << 32) | hi, fi as u32, ei as u8));
             }
         }
-        edge_inc.sort_unstable();
+        crate::cancel::sort_unstable(&mut edge_inc);
         let has_edge = |u: usize, v: usize| -> bool {
             let (lo, hi) = if u < v {
                 (u as u64, v as u64)
@@ -3541,7 +3560,9 @@ fn unfold_coplanar_slivers(mesh: &mut PolyMesh, mut undo: Option<&mut FaceVertsU
         let mut flipped_any = false;
 
         let mut i = 0;
+        let mut ticker = crate::cancel::Ticker::new();
         while i < edge_inc.len() {
+            ticker.tick(1);
             let ek = edge_inc[i].0;
             let mut j = i + 1;
             while j < edge_inc.len() && edge_inc[j].0 == ek {
@@ -3742,7 +3763,7 @@ fn delaunay_flip_coplanar(mesh: &mut PolyMesh) -> bool {
         (lo << 32) | hi
     };
     let mut edge_inc: Vec<(u64, u32)> = Vec::with_capacity(nf * 3);
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if f.verts.len() != 3 {
             continue;
         }
@@ -3753,7 +3774,7 @@ fn delaunay_flip_coplanar(mesh: &mut PolyMesh) -> bool {
             }
         }
     }
-    edge_inc.sort_unstable();
+    crate::cancel::sort_unstable(&mut edge_inc);
 
     let n_he = nf * 3;
     let mut twin: Vec<u32> = vec![u32::MAX; n_he];
@@ -3770,7 +3791,9 @@ fn delaunay_flip_coplanar(mesh: &mut PolyMesh) -> bool {
     };
 
     let mut i = 0;
+    let mut ticker = crate::cancel::Ticker::new();
     while i < edge_inc.len() {
+        ticker.tick(1);
         let ek = edge_inc[i].0;
         edge_set.insert(ek);
         let mut j = i + 1;
@@ -3801,7 +3824,9 @@ fn delaunay_flip_coplanar(mesh: &mut PolyMesh) -> bool {
     let mut flips = 0usize;
     let max_pops = 48 * nf + 64;
     let mut pops = 0usize;
+    let mut ticker = crate::cancel::Ticker::new();
     while let Some(h1) = queue.pop_front() {
+        ticker.tick(1);
         in_queue[h1 as usize] = false;
         pops += 1;
         if pops > max_pops {
@@ -3946,9 +3971,9 @@ fn coincident_verts(verts: &[Vec3]) -> Vec<bool> {
         .enumerate()
         .map(|(i, &p)| (Frozen::key(p), i))
         .collect();
-    order.sort_unstable();
+    crate::cancel::sort_unstable(&mut order);
     let mut out = vec![false; verts.len()];
-    for w in order.windows(2) {
+    for w in crate::cancel::watch(order.windows(2)) {
         if w[0].0 == w[1].0 {
             out[w[0].1] = true;
             out[w[1].1] = true;
@@ -3982,7 +4007,7 @@ fn simplify_coplanar_mesh(mesh: &mut PolyMesh, fz: &Frozen, keep: &[bool]) -> bo
     let mut f_norm: Vec<Vec3> = Vec::with_capacity(nf);
     let mut v_faces: Vec<SmallVec<[u32; 8]>> = vec![SmallVec::new(); nv];
 
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if f.verts.len() != 3 {
             alive[fi] = false;
             f_norm.push(Vec3::ZERO);
@@ -4007,7 +4032,7 @@ fn simplify_coplanar_mesh(mesh: &mut PolyMesh, fz: &Frozen, keep: &[bool]) -> bo
 
     for _pass in 0..3 {
         let mut pass_collapsed = 0usize;
-        for u in 0..nv {
+        for u in crate::cancel::watch(0..nv) {
             if !dirty_v[u] {
                 continue;
             }
@@ -4087,7 +4112,7 @@ fn simplify_coplanar_mesh(mesh: &mut PolyMesh, fz: &Frozen, keep: &[bool]) -> bo
             let mut target_v = None;
             let mut shared_pair = [0usize; 2];
 
-            'try_nbr: for &v in &nbrs_u {
+            'try_nbr: for &v in crate::cancel::watch(&nbrs_u) {
                 if is_frozen(&fmask, v) {
                     continue;
                 }
@@ -4267,7 +4292,7 @@ fn count_bad_edges(mesh: &PolyMesh, fz: &Frozen) -> usize {
     }
     let fmask = fz.mask(&mesh.verts);
     let mut edges: Vec<u64> = Vec::with_capacity(mesh.faces.len() * 3);
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         let n = f.verts.len();
         for i in 0..n {
             let u = f.verts[i];
@@ -4279,10 +4304,13 @@ fn count_bad_edges(mesh: &PolyMesh, fz: &Frozen) -> usize {
         }
     }
     sort_edge_keys(&mut edges, 32);
+    crate::cancel::check();
     let mut bad = 0usize;
     let mut i = 0;
     let m = edges.len();
+    let mut ticker = crate::cancel::Ticker::new();
     while i < m {
+        ticker.tick(1);
         let e = edges[i];
         let mut j = i + 1;
         while j < m && edges[j] == e {
@@ -4301,7 +4329,7 @@ fn cancel_opposing_and_dup_tris(mesh: &mut PolyMesh) {
     let mut old_faces: Vec<Option<Face>> = mesh.faces.drain(..).map(Some).collect();
     // Pack ([a, b, c]: [u32; 3], idx_sign: u32) = 16 bytes (half the size of ([usize; 3], u32, i32))
     let mut entries: Vec<([u32; 3], u32)> = Vec::with_capacity(old_faces.len());
-    for (idx, opt_f) in old_faces.iter().enumerate() {
+    for (idx, opt_f) in crate::cancel::watch(old_faces.iter().enumerate()) {
         let Some(f) = opt_f.as_ref() else {
             continue;
         };
@@ -4317,10 +4345,13 @@ fn cancel_opposing_and_dup_tris(mesh: &mut PolyMesh) {
         entries.push(([key[0] as u32, key[1] as u32, key[2] as u32], idx_sign));
     }
     entries.sort_unstable_by(|x, y| x.0.cmp(&y.0).then_with(|| (x.1 >> 1).cmp(&(y.1 >> 1))));
+    crate::cancel::check();
 
     mesh.faces.reserve(entries.len());
     let mut i = 0;
+    let mut ticker = crate::cancel::Ticker::new();
     while i < entries.len() {
+        ticker.tick(1);
         let key = entries[i].0;
         let rep_idx = (entries[i].1 >> 1) as usize;
         let mut cnt: i32 = if (entries[i].1 & 1) != 0 { 1 } else { -1 };
@@ -4369,7 +4400,7 @@ fn collect_bad_edges_and_verts(mesh: &PolyMesh, fz: &Frozen) -> (Vec<u64>, Vec<u
 /// Every face edge `(lo << 32) | hi`, once per face side, sorted.
 fn sorted_undirected_edges(mesh: &PolyMesh) -> Vec<u64> {
     let mut edges: Vec<u64> = Vec::with_capacity(mesh.faces.len() * 3);
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         let n = f.verts.len();
         for i in 0..n {
             let u = f.verts[i];
@@ -4385,6 +4416,7 @@ fn sorted_undirected_edges(mesh: &PolyMesh) -> Vec<u64> {
         }
     }
     sort_edge_keys(&mut edges, 32);
+    crate::cancel::check();
     edges
 }
 
@@ -4400,7 +4432,9 @@ fn bad_edges_of_sorted(
     let mut bad_verts: Vec<usize> = Vec::new();
     let mut bad_mask = vec![false; mesh.verts.len()];
     let mut i = 0;
+    let mut ticker = crate::cancel::Ticker::new();
     while i < edges.len() {
+        ticker.tick(1);
         let e = edges[i];
         let mut j = i + 1;
         while j < edges.len() && edges[j] == e {
@@ -4462,6 +4496,9 @@ impl PointBvh {
         }
         let node_idx = nodes.len() as u32;
         let count = end - start;
+        if count >= 1024 {
+            crate::cancel::check();
+        }
         if count <= 8 {
             nodes.push(PtBvhNode {
                 aabb,
@@ -4558,7 +4595,9 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
         let mut sat_hi: Vec<u32> = Vec::with_capacity(all_undir.len() / 2);
         {
             let mut idx = 0;
+            let mut ticker = crate::cancel::Ticker::new();
             while idx < all_undir.len() {
+                ticker.tick(1);
                 let ek = all_undir[idx];
                 let mut end = idx + 1;
                 while end < all_undir.len() && all_undir[end] == ek {
@@ -4573,7 +4612,7 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
                 }
                 idx = end;
             }
-            for k in 0..n_v {
+            for k in crate::cancel::watch(0..n_v) {
                 sat_start[k + 1] += sat_start[k];
             }
         }
@@ -4624,7 +4663,7 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
             Vec::new()
         };
 
-        for fi_old in 0..nf_cur {
+        for fi_old in crate::cancel::watch(0..nf_cur) {
             let f_ref: &Face = if bad_edges_only {
                 &old_faces[fi_old]
             } else {
@@ -4908,7 +4947,7 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
             // Pair-match proposed splits on interior (`!is_bad`) edges: only commit if BOTH
             // incident faces propose splitting the same edge at the exact same vertices.
             let mut interior_props: Vec<(u64, usize, SmallVec<[usize; 4]>)> = Vec::new();
-            for (fi, prop) in deferred_splits.iter().enumerate() {
+            for (fi, prop) in crate::cancel::watch(deferred_splits.iter().enumerate()) {
                 if let Some((ei, hit_ids, false)) = prop {
                     let fv = &mesh.faces[fi].verts;
                     let u = fv[*ei];
@@ -4925,7 +4964,9 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
             }
             interior_props.sort_unstable_by_key(|&(ek, fi, _)| (ek, fi));
             let mut k = 0;
+            let mut ticker = crate::cancel::Ticker::new();
             while k < interior_props.len() {
+                ticker.tick(1);
                 let ek = interior_props[k].0;
                 let mut m = k + 1;
                 while m < interior_props.len() && interior_props[m].0 == ek {
@@ -4940,7 +4981,7 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
                 k = m;
             }
 
-            for (fi_old, f) in mesh.faces.drain(..).enumerate() {
+            for (fi_old, f) in crate::cancel::watch(mesh.faces.drain(..).enumerate()) {
                 if new_faces.len() < max_faces {
                     if let Some((ei, hit_ids, _)) = &deferred_splits[fi_old] {
                         did_split = true;
@@ -4999,7 +5040,7 @@ fn repair_seam_micro_edges(mesh: &mut PolyMesh, fz: &Frozen) {
         let mut remap: Vec<usize> = (0..mesh.verts.len()).collect();
         let tol_sq = snap_tol * snap_tol;
         let mut merged_any = false;
-        for i in 0..blist.len() {
+        for i in crate::cancel::watch(0..blist.len()) {
             let vi = blist[i];
             if remap[vi] != vi {
                 continue;
@@ -5020,7 +5061,7 @@ fn repair_seam_micro_edges(mesh: &mut PolyMesh, fz: &Frozen) {
             }
         }
         if merged_any {
-            for f in &mut mesh.faces {
+            for f in crate::cancel::watch(&mut mesh.faces) {
                 for vi in &mut f.verts {
                     *vi = remap[*vi];
                 }
@@ -5051,7 +5092,7 @@ fn prune_folded_flaps(mesh: &mut PolyMesh, fz: &Frozen) {
         // Build edge -> incident faces lookup (zero HashMap via sort)
         let nf = mesh.faces.len();
         let mut edge_inc: Vec<(u64, usize)> = Vec::with_capacity(nf * 3);
-        for (fi, f) in mesh.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
             let n = f.verts.len();
             for i in 0..n {
                 let u = f.verts[i];
@@ -5062,10 +5103,12 @@ fn prune_folded_flaps(mesh: &mut PolyMesh, fz: &Frozen) {
                 }
             }
         }
-        edge_inc.sort_unstable();
+        crate::cancel::sort_unstable(&mut edge_inc);
         let mut counts: Vec<(u64, u32, usize, usize)> = Vec::with_capacity(edge_inc.len() / 2 + 1);
         let mut i = 0;
+        let mut ticker = crate::cancel::Ticker::new();
         while i < edge_inc.len() {
+            ticker.tick(1);
             let k = edge_inc[i].0;
             let mut j = i + 1;
             while j < edge_inc.len() && edge_inc[j].0 == k {
@@ -5113,7 +5156,7 @@ fn prune_folded_flaps(mesh: &mut PolyMesh, fz: &Frozen) {
 
         let mut to_remove: HashSet<usize> = HashSet::new();
         let mut visited = vec![false; nf];
-        for seed in 0..nf {
+        for seed in crate::cancel::watch(0..nf) {
             if visited[seed] || !is_sliver(seed) {
                 continue;
             }
@@ -5278,7 +5321,7 @@ fn count_bad_or_unoriented_edges(mesh: &PolyMesh, fz: &Frozen) -> usize {
     let fmask = fz.mask(&mesh.verts);
     // Pack (lo: 31 bits, hi: 32 bits, dir: 1 bit) into a single u64 for 2x faster cache-dense sort.
     let mut half_edges: Vec<u64> = Vec::with_capacity(mesh.faces.len() * 3);
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         let n = f.verts.len();
         for i in 0..n {
             let u = f.verts[i];
@@ -5294,10 +5337,13 @@ fn count_bad_or_unoriented_edges(mesh: &PolyMesh, fz: &Frozen) -> usize {
         }
     }
     sort_edge_keys(&mut half_edges, 33);
+    crate::cancel::check();
     let mut bad = 0usize;
     let mut i = 0;
     let m = half_edges.len();
+    let mut ticker = crate::cancel::Ticker::new();
     while i < m {
+        ticker.tick(1);
         let ek = half_edges[i] >> 1;
         let mut j = i + 1;
         while j < m && (half_edges[j] >> 1) == ek {
@@ -5627,7 +5673,7 @@ pub fn diagnose_bad_edges(mesh: &PolyMesh) -> Option<String> {
         return None;
     }
     let mut half_edges: Vec<(u32, u32, i8, bool)> = Vec::with_capacity(mesh.faces.len() * 3);
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         let n = f.verts.len();
         let imported = f.has_tag("imported");
         for i in 0..n {
@@ -5647,6 +5693,7 @@ pub fn diagnose_bad_edges(mesh: &PolyMesh) -> Option<String> {
         return None;
     }
     half_edges.sort_unstable_by_key(|&(u, v, _, _)| (u, v));
+    crate::cancel::check();
 
     let mut sum = Vec3::ZERO;
     let mut bad_bb = Aabb::empty();
@@ -5656,7 +5703,9 @@ pub fn diagnose_bad_edges(mesh: &PolyMesh) -> Option<String> {
     let mut max_incident = 0;
     let mut i = 0;
     let m = half_edges.len();
+    let mut ticker = crate::cancel::Ticker::new();
     while i < m {
+        ticker.tick(1);
         let (u, v, _, _) = half_edges[i];
         let mut j = i + 1;
         let mut dir_sum: i32 = half_edges[i].2 as i32;
@@ -5758,7 +5807,7 @@ fn surface_sample_decisive(
     let inv = 1.0 / p_min;
     let to_local = |p: Vec3| (p - c) * inv;
     let mut tris: Vec<Tri> = Vec::with_capacity(container.faces.len() * 2);
-    for fi in 0..container.faces.len() {
+    for fi in crate::cancel::watch(0..container.faces.len()) {
         for [i, j, k] in container.triangulate_face(fi) {
             if let Some(t) = Tri::from_verts(
                 to_local(container.verts[i]),
@@ -5779,7 +5828,7 @@ fn surface_sample_decisive(
             .step_by(f_stride)
             .map(|fi| probe.face_centroid(fi)),
     );
-    for p in samples {
+    for p in crate::cancel::watch(samples) {
         if !p.is_finite() {
             continue;
         }
@@ -6248,7 +6297,7 @@ fn bad_edges_near_frozen(mesh: &PolyMesh, fz: &Frozen) -> bool {
     }
     let fmask = fz.mask(&mesh.verts);
     let mut half_edges: Vec<u64> = Vec::with_capacity(mesh.faces.len() * 3);
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         let n = f.verts.len();
         for i in 0..n {
             let u = f.verts[i];
@@ -6264,6 +6313,7 @@ fn bad_edges_near_frozen(mesh: &PolyMesh, fz: &Frozen) -> bool {
         }
     }
     sort_edge_keys(&mut half_edges, 33);
+    crate::cancel::check();
     let frozen_pts: Vec<Vec3> = fz
         .keys
         .iter()
@@ -6285,7 +6335,9 @@ fn bad_edges_near_frozen(mesh: &PolyMesh, fz: &Frozen) -> bool {
     };
     let mut i = 0;
     let m = half_edges.len();
+    let mut ticker = crate::cancel::Ticker::new();
     while i < m {
+        ticker.tick(1);
         let ek = half_edges[i] >> 1;
         let mut j = i + 1;
         while j < m && (half_edges[j] >> 1) == ek {
@@ -6912,7 +6964,7 @@ pub(crate) fn connected_face_groups(mesh: &PolyMesh) -> Vec<Vec<usize>> {
     let n_faces = mesh.faces.len();
     // 1. Sort-based face-edge Union-Find to partition connected shell components
     let mut edges: Vec<(u32, u32, u32)> = Vec::with_capacity(n_faces * 4);
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         let n = f.verts.len();
         let fi32 = fi as u32;
         for i in 0..n {
@@ -6929,6 +6981,7 @@ pub(crate) fn connected_face_groups(mesh: &PolyMesh) -> Vec<Vec<usize>> {
         }
     }
     edges.sort_unstable_by_key(|&(a, b, _)| ((a as u64) << 32) | (b as u64));
+    crate::cancel::check();
 
     let mut parent: Vec<u32> = (0..n_faces as u32).collect();
     let find = |parent: &mut [u32], mut x: u32| -> u32 {
@@ -6941,7 +6994,9 @@ pub(crate) fn connected_face_groups(mesh: &PolyMesh) -> Vec<Vec<usize>> {
     };
     let mut i = 0;
     let m = edges.len();
+    let mut ticker = crate::cancel::Ticker::new();
     while i < m {
+        ticker.tick(1);
         let (u, v, f0) = edges[i];
         let mut j = i + 1;
         while j < m && edges[j].0 == u && edges[j].1 == v {
@@ -6957,7 +7012,7 @@ pub(crate) fn connected_face_groups(mesh: &PolyMesh) -> Vec<Vec<usize>> {
 
     let mut root_to_cid = vec![u32::MAX; n_faces];
     let mut comp_faces: Vec<Vec<usize>> = Vec::new();
-    for fi in 0..n_faces {
+    for fi in crate::cancel::watch(0..n_faces) {
         let r = find(&mut parent, fi as u32) as usize;
         if root_to_cid[r] == u32::MAX {
             root_to_cid[r] = comp_faces.len() as u32;
@@ -7048,9 +7103,9 @@ pub fn check_overlapping_components(mesh: &PolyMesh) -> OverlapCheck {
     //    macro-scale overflow, and distant-origin precision loss.
     let mut comp_vols: Vec<f64> = Vec::with_capacity(nc);
     let mut global_bb = Aabb::empty();
-    for c_faces in &comp_faces {
+    for c_faces in crate::cancel::watch(&comp_faces) {
         let mut comp_bb = Aabb::empty();
-        for &fi in c_faces {
+        for &fi in crate::cancel::watch(c_faces) {
             for &vi in &mesh.faces[fi].verts {
                 let p = mesh.verts[vi];
                 comp_bb.include(p);
@@ -7070,7 +7125,7 @@ pub fn check_overlapping_components(mesh: &PolyMesh) -> OverlapCheck {
         let c_inv = 1.0 / c_ext;
         let mut vol6 = 0.0;
         let mut area2 = 0.0;
-        for &fi in c_faces {
+        for &fi in crate::cancel::watch(c_faces) {
             for [a, b, c] in mesh.triangulate_face(fi) {
                 let va = (mesh.verts[a] - c_orig) * c_inv;
                 let vb = (mesh.verts[b] - c_orig) * c_inv;
@@ -7161,7 +7216,7 @@ const OVERLAP_FRAME_BUDGET: u64 = 40_000_000;
 /// triangle edges (power iteration on their length-weighted covariance). Deterministic.
 fn dominant_edge_frame(mesh: &PolyMesh) -> [Vec3; 3] {
     let mut c = [[0.0f64; 3]; 3];
-    for fi in 0..mesh.faces.len() {
+    for fi in crate::cancel::watch(0..mesh.faces.len()) {
         for [a, b, cc] in mesh.triangulate_face(fi) {
             let p = [mesh.verts[a], mesh.verts[b], mesh.verts[cc]];
             let mut best = Vec3::ZERO;
@@ -7273,8 +7328,8 @@ fn overlap_pass(
     let mut tris: Vec<Tri> = Vec::with_capacity(mesh.faces.len() * 2);
     let mut tri_comp: Vec<u32> = Vec::with_capacity(mesh.faces.len() * 2);
     let mut first_tri: Vec<u32> = vec![u32::MAX; nc];
-    for (cid, c_faces) in comp_faces.iter().enumerate() {
-        for &fi in c_faces {
+    for (cid, c_faces) in crate::cancel::watch(comp_faces.iter().enumerate()) {
+        for &fi in crate::cancel::watch(c_faces) {
             for [a, b, c] in mesh.triangulate_face(fi) {
                 if let Some(t) =
                     Tri::from_verts_rel(xf(mesh.verts[a]), xf(mesh.verts[b]), xf(mesh.verts[c]))
@@ -7293,11 +7348,11 @@ fn overlap_pass(
 
     // Triangle-triangle crossing or coplanar face overlap between different shells
     let mut hits: Vec<u32> = Vec::with_capacity(32);
-    for (i, ta) in tris.iter().enumerate() {
+    for (i, ta) in crate::cancel::watch(tris.iter().enumerate()) {
         bvh.query_aabb(&ta.aabb, aabb_eps, &mut hits);
         work += hits.len() as u64 + 1;
         let ca = tri_comp[i];
-        for &j in &hits {
+        for &j in crate::cancel::watch(&hits) {
             let j = j as usize;
             if j <= i {
                 continue;
@@ -7346,7 +7401,7 @@ fn overlap_pass(
     } else {
         1e-4
     };
-    for ci in 0..nc {
+    for ci in crate::cancel::watch(0..nc) {
         if comp_vols[ci] <= 1e-12 || first_tri[ci] == u32::MAX {
             continue;
         }
@@ -7410,7 +7465,7 @@ fn overlap_pass(
                 return None;
             }
             let mut wn: Vec<f64> = vec![0.0; nc];
-            for (ti, t) in tris.iter().enumerate() {
+            for (ti, t) in crate::cancel::watch(tris.iter().enumerate()) {
                 let cj = tri_comp[ti] as usize;
                 if cj == ci || comp_vols[cj] <= 1e-12 {
                     continue;
@@ -7741,7 +7796,7 @@ impl CollapseIndex {
             visited: vec![0; len],
             query: 0,
         };
-        for (id, verts) in triangles.enumerate() {
+        for (id, verts) in crate::cancel::watch(triangles.enumerate()) {
             if let Some(tri) = frame.triangle(verts.map(|vi| points[vi])) {
                 index.replace(id, Some(IndexedSiTri { id, verts, tri }));
             }
@@ -7945,7 +8000,7 @@ pub(crate) fn certify_from_operand(
             .map(|fi| face_geom_signature(prev, fi))
             .collect()
     };
-    old.sort_unstable();
+    crate::cancel::sort_unstable(&mut old);
     let is_new_tail: Vec<bool> = (prefix..res.faces.len())
         .map(|fi| old.binary_search(&face_geom_signature(res, fi)).is_err())
         .collect();
@@ -7977,7 +8032,7 @@ pub(crate) fn certify_from_operand(
     // new-triangle root box before any vertex transform or BVH descent.
     let mut tris: Vec<Tri> = Vec::with_capacity(n_new);
     let mut tri_v: Vec<[usize; 3]> = Vec::with_capacity(n_new);
-    for (off, &new_flag) in is_new_tail.iter().enumerate() {
+    for (off, &new_flag) in crate::cancel::watch(is_new_tail.iter().enumerate()) {
         if !new_flag {
             continue;
         }
@@ -8013,13 +8068,13 @@ pub(crate) fn certify_from_operand(
     let bvh = TriBvh::build(&tris);
     let mut hits: Vec<u32> = Vec::with_capacity(32);
     let mut work: u64 = 0;
-    for i in 0..tris.len() {
+    for i in crate::cancel::watch(0..tris.len()) {
         bvh.query_aabb(&tris[i].aabb, SI_AABB_EPS, &mut hits);
         work = work.saturating_add(hits.len() as u64 + 1);
         if work > SELF_INTERSECTION_BUDGET {
             return SiVerdict::Unknown;
         }
-        for &j in &hits {
+        for &j in crate::cancel::watch(&hits) {
             let j = j as usize;
             if j > i && si_pair_overlaps(tri_v[i], &tris[i], tri_v[j], &tris[j]) {
                 return SiVerdict::Overlap;
@@ -8034,7 +8089,7 @@ pub(crate) fn certify_from_operand(
         max: bvh.root_aabb.max * extent + shift + w_pad,
     };
 
-    for fi in 0..res.faces.len() {
+    for fi in crate::cancel::watch(0..res.faces.len()) {
         if fi >= prefix && is_new_tail[fi - prefix] {
             continue;
         }
@@ -8143,7 +8198,7 @@ fn self_intersection_pass(
 
     let mut tris: Vec<Tri> = Vec::with_capacity(mesh.faces.len() * 2);
     let mut tri_v: Vec<[usize; 3]> = Vec::with_capacity(mesh.faces.len() * 2);
-    for fi in 0..mesh.faces.len() {
+    for fi in crate::cancel::watch(0..mesh.faces.len()) {
         for [a, b, c] in mesh.triangulate_face(fi) {
             if a == b || b == c || c == a {
                 continue;
@@ -8163,7 +8218,7 @@ fn self_intersection_pass(
     let bvh = TriBvh::build(&tris);
     let mut hits: Vec<u32> = Vec::with_capacity(32);
 
-    for i in 0..nt {
+    for i in crate::cancel::watch(0..nt) {
         let vi = tri_v[i];
         let ti = &tris[i];
         bvh.query_aabb(&ti.aabb, aabb_eps, &mut hits);
@@ -8171,7 +8226,7 @@ fn self_intersection_pass(
         if work > budget {
             return (OverlapCheck::Unverified, None);
         }
-        for &j_u32 in &hits {
+        for &j_u32 in crate::cancel::watch(&hits) {
             let j = j_u32 as usize;
             if j <= i {
                 continue;

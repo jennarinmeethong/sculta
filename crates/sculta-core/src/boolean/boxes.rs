@@ -96,7 +96,7 @@ fn sides(mesh: &PolyMesh, bounds: Aabb) -> Option<[[usize; 2]; 3]> {
     }
 
     let mut faces = [[usize::MAX; 2]; 3];
-    for (fi, face) in mesh.faces.iter().enumerate() {
+    for (fi, face) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         let &[a, b, c, d] = face.verts.as_slice() else {
             return None;
         };
@@ -153,7 +153,9 @@ pub(super) fn combine(
     let mut out = a.clone();
     out.append_mesh(b);
     let tag = b_name.map(|name| format!("bool:{name}"));
-    for (face, original) in out.faces[a.faces.len()..].iter_mut().zip(&b.faces) {
+    for (face, original) in
+        crate::cancel::watch(out.faces[a.faces.len()..].iter_mut().zip(&b.faces))
+    {
         face.op_id = op_id;
         face.lineage = original.lineage;
         if let Some(t) = &tag {
@@ -200,7 +202,7 @@ pub(super) fn combine(
                 }
                 continue;
             }
-            for x in planes[u].windows(2).filter(|x| x[0] < x[1]) {
+            for x in crate::cancel::watch(planes[u].windows(2).filter(|x| x[0] < x[1])) {
                 for y in planes[v].windows(2).filter(|y| y[0] < y[1]) {
                     // Compare endpoints instead of sampling a midpoint, which
                     // can round onto a boundary for very narrow intervals.
@@ -242,7 +244,7 @@ pub(super) fn combine(
             }
         }
     }
-    for index in uncut {
+    for index in crate::cancel::watch(uncut) {
         keep_face(&mut out, &source[index], &verts, colors_for(index));
     }
     split_touching_solids(&mut out);
