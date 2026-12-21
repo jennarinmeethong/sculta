@@ -281,6 +281,19 @@ pub extern "C" fn sculta_session_set_work_limit(id: u32, max_faces: u32) -> u32 
     })
 }
 
+/// Keep revisions rising in a session that replaces one at revision `previous`.
+#[no_mangle]
+pub extern "C" fn sculta_session_continue_revision(id: u32, previous: f64) -> u32 {
+    STATE.with(|st| {
+        let mut s = st.borrow_mut();
+        let Some(scene) = s.sessions.get_mut(&id) else {
+            return s.set_err(format!("invalid session id {id}"));
+        };
+        scene.continue_revision(previous as u64);
+        s.set_ok_str("OK")
+    })
+}
+
 /// Evaluate script in session; sets result buffer to JSON Observation (or error string).
 /// dialect: 0 = pipe, 1 = compact.
 ///

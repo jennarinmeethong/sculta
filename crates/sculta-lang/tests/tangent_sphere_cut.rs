@@ -46,3 +46,24 @@ fn cylinder_cut_by_near_equal_radius_sphere() {
         ));
     }
 }
+
+// Controls from wrong-nebula/sculta#802: the same cuts pass when the sphere's pole axis is
+// parallel to the cylinder axis, so the touching circle is the sphere's equator.
+#[test]
+fn equal_radius_sphere_aligned_with_the_cylinder_axis() {
+    use sculta_core::MeshInvariants;
+    for src in [
+        "a = cyl(0.5,1) | move(0,-0.5,0.25) | cut(sphere(0.5) | move(0,-0.5,0))",
+        "a = cyl(0.5,1) | rot(0,90,0) | move(0,1.0,-0.5) | cut(sphere(0.5) | rot(0,90,0) | move(0.25,1.0,-0.5))",
+    ] {
+        let mut s = Scene::new();
+        s.strict_manifold = true;
+        eval_script(&mut s, Dialect::Pipe, src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        let inv = MeshInvariants::compute(s.get_part("a").expect("a"));
+        assert!(
+            (inv.volume - 0.345_190).abs() < 1e-3,
+            "{src}: volume {}",
+            inv.volume
+        );
+    }
+}

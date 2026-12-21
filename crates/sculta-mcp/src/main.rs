@@ -6,14 +6,17 @@
 //!   3. `tx`      — Copy-on-write snapshot control (`checkpoint`, `rollback`, `undo`, `reset`)
 //!   4. `export`  — Export `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.blend` (via Blender bridge), or 4-view `.png`
 
+use sculta_core::cancel::with_flag;
 use sculta_core::invariants::DisplayVolume;
 use sculta_core::{parse_limit, MeshInvariants, Scene, SceneError};
-use sculta_lang::{eval_script, spec_topic, Dialect, SPEC_PIPE};
+use sculta_lang::{diagnostics_json, eval_script, spec_topic, Dialect, SPEC_PIPE};
 use serde_json::{json, Value};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 /// Opt-in file-access roots (`--root DIR`, repeatable, or `SCULTA_MCP_ROOT=DIR[:DIR]`).
@@ -51,64 +54,7 @@ struct ToolCallResult {
 
 /// One diagnostic for a script that failed to evaluate, classified from its message.
 fn script_diagnostics(message: &str) -> Value {
-    let part = message
-        .split_once("invariant violation on '")
-        .and_then(|(_, rest)| rest.split_once('\''))
-        .map(|(part, _)| part);
-    let code = if part.is_some() || message.contains("SCULTA_BOOLEAN_APPROXIMATE") {
-        "VALIDATION_FAILED"
-    } else if ["work limit", "time limit", "maximum statement limit"]
-        .iter()
-        .any(|limit| message.contains(limit))
-    {
-        "RESOURCE_LIMIT"
-    } else {
-        "INVALID_INPUT"
-    };
-    let line = message.split_once("line ").and_then(|(_, rest)| {
-        rest.split(|c: char| !c.is_ascii_digit())
-            .next()?
-            .parse::<u64>()
-            .ok()
-    });
-    // `gate` is the SPEC validation gate that failed. For a limit, `expected` is the limit,
-    // `observed` the value that exceeded it, both in `unit`.
-    let gate = part.map(|_| {
-        if message.contains("SCULTA_BOOLEAN_APPROXIMATE") {
-            "dimensional"
-        } else {
-            "topology"
-        }
-    });
-    let number_after = |key: &str| {
-        let (_, rest) = message
-            .split_once(key)
-            .filter(|_| code == "RESOURCE_LIMIT")?;
-        rest.split(|c: char| !c.is_ascii_digit())
-            .next()?
-            .parse::<u64>()
-            .ok()
-    };
-    let expected = number_after("(max_work_faces=").or_else(|| number_after("(max_eval_ms="));
-    let observed = number_after(", observed=");
-    let unit = observed.map(|_| {
-        if message.contains("(max_eval_ms=") {
-            "ms"
-        } else {
-            "faces"
-        }
-    });
-    json!({ "diagnostics": [{
-        "code": code,
-        "gate": gate,
-        "expected": expected,
-        "observed": observed,
-        "unit": unit,
-        "severity": "error",
-        "message": message,
-        "entity_ids": part.into_iter().collect::<Vec<_>>(),
-        "line": line,
-    }] })
+    serde_json::from_str(&diagnostics_json(message)).expect("diagnostics are valid JSON")
 }
 
 impl ToolCallResult {
@@ -894,6 +840,79 @@ fn write_line(out: &io::Stdout, payload: &Value) -> bool {
 
 const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024; // matches sculta-server's request cap
 
+/// Requests the client asked to stop with `notifications/cancelled`.
+#[derive(Default)]
+struct Cancels {
+    running: Option<(Value, Arc<AtomicBool>)>,
+    /// Cancelled before they started; the oldest entry is dropped past [`MAX_WAITING_CANCELS`].
+    waiting: Vec<Value>,
+}
+
+const MAX_WAITING_CANCELS: usize = 64;
+
+impl Cancels {
+    fn cancel(&mut self, id: Value) {
+        match &self.running {
+            Some((running, flag)) if *running == id => flag.store(true, Ordering::Relaxed),
+            _ => {
+                self.waiting.push(id);
+                if self.waiting.len() > MAX_WAITING_CANCELS {
+                    self.waiting.remove(0);
+                }
+            }
+        }
+    }
+
+    /// The cancel flag for request `id`, or `None` if it was cancelled before starting.
+    fn start(&mut self, id: &Value) -> Option<Arc<AtomicBool>> {
+        if let Some(i) = self.waiting.iter().position(|w| w == id) {
+            self.waiting.remove(i);
+            return None;
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        self.running = Some((id.clone(), Arc::clone(&flag)));
+        Some(flag)
+    }
+}
+
+fn lock(cancels: &Mutex<Cancels>) -> std::sync::MutexGuard<'_, Cancels> {
+    cancels.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn cancelled_request(line: &str) -> Option<Value> {
+    if !line.contains("notifications/cancelled") {
+        return None;
+    }
+    let msg: Value = serde_json::from_str(line.trim()).ok()?;
+    (msg.get("method")?.as_str()? == "notifications/cancelled")
+        .then(|| msg.get("params")?.get("requestId").cloned())?
+}
+
+/// Read stdin on its own thread, so a cancel arrives while a script is still running.
+fn spawn_reader(cancels: Arc<Mutex<Cancels>>) -> mpsc::Receiver<Frame> {
+    // Bounded, so a client that floods requests is held back instead of filling memory.
+    let (send, receive) = mpsc::sync_channel(64);
+    std::thread::spawn(move || {
+        let stdin = io::stdin();
+        loop {
+            let Ok(frame) = read_frame(&mut stdin.lock(), MAX_FRAME_BYTES) else {
+                break;
+            };
+            if let Frame::Line(line) = &frame {
+                if let Some(id) = cancelled_request(line) {
+                    lock(&cancels).cancel(id);
+                    continue;
+                }
+            }
+            let end = matches!(frame, Frame::Eof);
+            if send.send(frame).is_err() || end {
+                break;
+            }
+        }
+    });
+    receive
+}
+
 enum Frame {
     Line(String),
     TooLong,
@@ -994,7 +1013,6 @@ fn main() {
     };
     let max_work_faces = env_limit("SCULTA_MAX_WORK_FACES");
     let max_eval_ms = env_limit("SCULTA_EVAL_TIMEOUT_MS");
-    let stdin = io::stdin();
     let stdout = io::stdout();
     let mut scene = Scene::new();
     scene.set_fs_import_roots(roots);
@@ -1002,16 +1020,10 @@ fn main() {
     scene.max_eval_ms = max_eval_ms;
     let mut rec_seq: u64 = 0;
     let mut journal_warning_shown = false;
+    let cancels = Arc::new(Mutex::new(Cancels::default()));
+    let frames = spawn_reader(Arc::clone(&cancels));
 
-    loop {
-        // Lock stdin per frame: no stdin/stdout lock is held across handle_tool_call.
-        let frame = {
-            let mut reader = stdin.lock();
-            match read_frame(&mut reader, MAX_FRAME_BYTES) {
-                Ok(frame) => frame,
-                Err(_) => break,
-            }
-        };
+    while let Ok(frame) = frames.recv() {
         let line = match frame {
             Frame::Eof => break,
             Frame::TooLong => {
@@ -1092,9 +1104,17 @@ fn main() {
                 let t0 = Instant::now();
                 // Neither stdin nor stdout lock is held across handle_tool_call (avoids lock-order
                 // deadlock with scoped worker threads in boolean.rs), and panics are isolated.
-                let call_res = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    handle_tool_call(&mut scene, name, &args)
-                })) {
+                // Cancelled while it was still queued: do not run it, and send no response.
+                let Some(cancel) = lock(&cancels).start(&id) else {
+                    continue;
+                };
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    with_flag(Arc::clone(&cancel), || {
+                        handle_tool_call(&mut scene, name, &args)
+                    })
+                }));
+                lock(&cancels).running = None;
+                let call_res = match outcome {
                     Ok(res) => res,
                     Err(payload) => {
                         let msg = payload
@@ -1124,6 +1144,14 @@ fn main() {
                             );
                         }
                     }
+                }
+                // MCP sends no response for a request it stopped. One that finished anyway is
+                // answered, so the client learns that the scene changed.
+                if cancel.load(Ordering::Relaxed)
+                    && call_res.is_error
+                    && call_res.text.contains("script cancelled")
+                {
+                    continue;
                 }
                 let diagnostics = call_res.diagnostics.clone();
                 let (content, is_err) = tool_call_content(call_res);

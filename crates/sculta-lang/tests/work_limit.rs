@@ -73,3 +73,47 @@ fn a_time_budget_stops_and_rolls_back() {
     );
     assert!(s.part_names().is_empty(), "{err}");
 }
+
+/// A host's cancel flag and the time limit both stop inside one heavy operation and roll back.
+#[test]
+fn a_heavy_operation_can_be_stopped_midway() {
+    let heavy = "a = sphere(1, segs=96) | array(200, (0.1,0,0))";
+    let mut s = Scene::new();
+    eval_script(&mut s, Dialect::Pipe, "keep = box(1,1,1)").unwrap();
+
+    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let err = sculta_core::cancel::with_flag(flag, || eval_script(&mut s, Dialect::Pipe, heavy))
+        .expect_err("cancelled");
+    assert!(err.contains("script cancelled"), "{err}");
+
+    s.max_eval_ms = 50;
+    let start = std::time::Instant::now();
+    let err = eval_script(&mut s, Dialect::Pipe, heavy).expect_err("timed out");
+    assert!(err.contains("max_eval_ms=50"), "{err}");
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+    assert_eq!(s.part_names(), ["keep"]);
+}
+
+/// After a stop inside an operation the scene is exactly as before: the same later script exports
+/// the same bytes as in a session that never ran the heavy one.
+#[test]
+fn a_stopped_operation_leaves_no_trace() {
+    let export = |stop: bool| {
+        let mut s = Scene::new();
+        eval_script(&mut s, Dialect::Pipe, "keep = box(1,1,1)").unwrap();
+        if stop {
+            s.max_eval_ms = 50;
+            let heavy = "a = sphere(1, segs=96) | array(200, (0.1,0,0))";
+            eval_script(&mut s, Dialect::Pipe, heavy).expect_err("timed out");
+            s.max_eval_ms = 0;
+        }
+        eval_script(&mut s, Dialect::Pipe, "b = box(1,1,1) | cut(sphere(0.6))").unwrap();
+        let path =
+            std::env::temp_dir().join(format!("sculta-stop-{}-{stop}.glb", std::process::id()));
+        s.export_scene_path(&path).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        bytes
+    };
+    assert_eq!(export(true), export(false));
+}

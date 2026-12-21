@@ -14,7 +14,9 @@
 //! `Authorization: Bearer <token>` header (constant-time compare). Unset = open access.
 
 use sculta_core::{MeshInvariants, Scene};
-use sculta_lang::{eval_script, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF};
+use sculta_lang::{
+    diagnostics_json, eval_script, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF,
+};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -348,11 +350,11 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
     let obs = match eval_script(&mut scene, dialect, code) {
         Ok(o) => o,
         Err(e) => {
-            return HttpResponse::json(
-                422,
-                "Unprocessable Entity",
-                json!({ "ok": false, "error": e }),
-            )
+            let mut reply: serde_json::Value =
+                serde_json::from_str(&diagnostics_json(&e)).expect("diagnostics are valid JSON");
+            reply["ok"] = false.into();
+            reply["error"] = e.into();
+            return HttpResponse::json(422, "Unprocessable Entity", reply);
         }
     };
     let ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -949,6 +951,15 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_eval_carries_diagnostics() {
+        let resp = handle_eval(br#"{"code":"a = nope(1)"}"#);
+        assert_eq!(resp.status, 422);
+        let reply: Value = serde_json::from_slice(&resp.body).expect("JSON body");
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["diagnostics"][0]["code"], "INVALID_INPUT");
+    }
 
     #[test]
     fn issue_490_http_reports_perturbed_boolean() {

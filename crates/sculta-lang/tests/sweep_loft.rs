@@ -78,11 +78,9 @@ fn loft_between_similar_squares_is_a_frustum() {
 
 #[test]
 fn unsupported_input_fails_explicitly() {
-    let long: Vec<String> = (0..257).map(|i| format!("(0,0,{i})")).collect();
     let cases = [
         "a = sweep([(0,0),(1,0)], [(0,0,0),(0,0,1)])".to_string(),
         format!("a = sweep({SQUARE}, [(0,0,0)])"),
-        format!("a = sweep({SQUARE}, [{}], twist=10)", long.join(",")),
         format!("a = loft([(0,{SQUARE})])"),
         format!("a = loft([(0,{SQUARE}),(1,[(0,0),(1,0),(0,1)])], exact=true)"),
     ];
@@ -119,4 +117,19 @@ fn a_clamped_sweep_scale_is_reported() {
         assert!(!limit_text.contains("clamped"), "{limit_text}");
         assert!((volume - limit_volume).abs() < 1e-9);
     }
+}
+
+/// A twisted or tapered sweep takes the same path lengths as a plain one.
+#[test]
+fn a_tapered_sweep_accepts_more_than_256_path_points() {
+    let path: Vec<String> = (0..300)
+        .map(|i| format!("(0,0,{})", f64::from(i) * 0.01))
+        .collect();
+    let mut s = Scene::new();
+    s.strict_manifold = true;
+    let src = format!(
+        "a = sweep([(0,0),(1,0),(1,1),(0,1)], [{}], scale_end=0.5)",
+        path.join(",")
+    );
+    eval_script(&mut s, Dialect::Pipe, &src).unwrap();
 }

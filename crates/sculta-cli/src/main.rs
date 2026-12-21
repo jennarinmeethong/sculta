@@ -2,7 +2,8 @@
 
 use sculta_core::{LintOptions, LintProfile, MeshInvariants, RepairOptions, Scene, Unit};
 use sculta_lang::{
-    eval_script_typed, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF,
+    diagnostics_json, eval_script_typed, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE,
+    SPEC_PIPE_GBNF,
 };
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -805,7 +806,11 @@ fn main() {
         Err(e) => {
             let msg = e.to_string();
             if as_json {
-                write_stdout_line(&serde_json::json!({ "ok": false, "error": msg }).to_string());
+                let mut reply: serde_json::Value = serde_json::from_str(&diagnostics_json(&msg))
+                    .expect("diagnostics are valid JSON");
+                reply["ok"] = false.into();
+                reply["error"] = msg.into();
+                write_stdout_line(&reply.to_string());
             } else {
                 eprintln!("ERR: {msg}");
             }

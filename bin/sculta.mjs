@@ -8,6 +8,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { loadSculta } from "../lib/index.mjs";
 import { writeBlendFromGlbBytes } from "./blend-bridge.mjs";
+import { scriptDiagnostics } from "../lib/diagnostics.mjs";
 
 const VERSION = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf-8")
@@ -352,7 +353,7 @@ async function main() {
     if (err instanceof UsageError) throw err;
     const msg = err instanceof Error ? err.message : String(err);
     if (asJson) {
-      process.stdout.write(JSON.stringify({ ok: false, error: msg }) + "\n");
+      process.stdout.write(JSON.stringify({ ok: false, error: msg, ...scriptDiagnostics(msg) }) + "\n");
     } else {
       process.stderr.write(`ERR: ${msg}\n`);
     }

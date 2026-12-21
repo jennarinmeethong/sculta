@@ -425,3 +425,13 @@ fn preview_options_and_dash_prefixed_scripts() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_failed_eval_with_json_carries_diagnostics() {
+    let (code, stdout, _) = run_sculta(&["eval", "--json"], "a = nope(1)");
+    assert_eq!(code, 1);
+    let reply: serde_json::Value = serde_json::from_str(&stdout).expect("JSON on stdout");
+    assert_eq!(reply["ok"], false);
+    assert_eq!(reply["diagnostics"][0]["code"], "INVALID_INPUT");
+    assert_eq!(reply["diagnostics"][0]["line"], 1);
+}

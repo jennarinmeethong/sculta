@@ -3012,6 +3012,7 @@ pub fn array_linear_bounded(
     inst_bbs.push(mesh.aabb());
     let mut csg_unions = 0usize;
     for i in 1..count {
+        crate::cancel::check();
         let mut inst = mesh.clone();
         inst.translate(step * (i as f64));
         let ibb = inst.aabb();
@@ -3103,6 +3104,7 @@ pub fn array_radial_ex_bounded(
     inst_bbs.push(base.aabb());
     let mut csg_unions = 0usize;
     for i in 1..count {
+        crate::cancel::check();
         let mut inst = base.clone();
         let ang = 360.0 * (i as f64) / (count as f64);
         match ax {

@@ -1285,9 +1285,16 @@ impl Scene {
         }
     }
 
-    /// Count the faces an operation produced against [`Scene::max_work_faces`]. The check runs
-    /// after the operation, so it bounds a script's total but cannot interrupt one operation.
+    /// Start and length of the running script's time limit, if one is set.
+    pub fn time_limit(&self) -> Option<(std::time::Instant, u64)> {
+        self.eval_started.map(|start| (start, self.max_eval_ms))
+    }
+
+    /// Count the faces an operation produced against [`Scene::max_work_faces`]. The work limit is
+    /// checked after the operation, so it bounds a script's total but not one operation; the time
+    /// limit also stops long Boolean and array loops (see [`crate::cancel`]).
     pub fn charge_work(&mut self, faces: usize) -> Result<(), String> {
+        crate::cancel::check();
         self.work_faces = self.work_faces.saturating_add(faces as u64);
         if self.max_work_faces > 0 && self.work_faces > self.max_work_faces {
             return Err(format!(

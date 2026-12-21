@@ -13,6 +13,7 @@ import { performance } from "node:perf_hooks";
 import { createInterface } from "node:readline";
 import { loadSculta } from "../lib/index.mjs";
 import { writeBlendFromGlbBytes } from "./blend-bridge.mjs";
+import { scriptDiagnostics } from "../lib/diagnostics.mjs";
 
 const VERSION = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf-8")
@@ -27,35 +28,6 @@ function parseWorkLimit(value) {
     process.exit(2);
   }
   return Math.min(Number(v), 0xffffffff);
-}
-
-/** One diagnostic for a script that failed to evaluate; same classification as the native server. */
-function scriptDiagnostics(message) {
-  const part = /invariant violation on '([^']*)'/.exec(message)?.[1];
-  const code =
-    part !== undefined || message.includes("SCULTA_BOOLEAN_APPROXIMATE")
-      ? "VALIDATION_FAILED"
-      : /work limit|time limit|maximum statement limit/.test(message)
-        ? "RESOURCE_LIMIT"
-        : "INVALID_INPUT";
-  const line = /line (\d+)/.exec(message)?.[1];
-  const limit = /\(max_(work_faces|eval_ms)=(\d+), observed=(\d+)\)/.exec(message);
-  const exceeded = code === "RESOURCE_LIMIT" ? limit : null;
-  return {
-    diagnostics: [
-      {
-        code,
-        gate: part ? (message.includes("SCULTA_BOOLEAN_APPROXIMATE") ? "dimensional" : "topology") : null,
-        expected: exceeded ? Number(exceeded[2]) : null,
-        observed: exceeded ? Number(exceeded[3]) : null,
-        unit: exceeded ? (exceeded[1] === "eval_ms" ? "ms" : "faces") : null,
-        severity: "error",
-        message,
-        entity_ids: part === undefined ? [] : [part],
-        line: line === undefined ? null : Number(line),
-      },
-    ],
-  };
 }
 
 // Refuse an `eval` or `tx` written against an older scene, before anything changes.
@@ -655,6 +627,8 @@ async function runServer() {
   const specPipe = engine.spec({ dialect: "pipe", gbnf: false });
   const tools = buildToolsSchema(specPipe);
   let session = openSession(engine);
+  // A trapped session cannot be read, so remember the revision while it still works.
+  let lastRevision = 0;
   let recSeq = 0;
   let journalWarningShown = false;
 
@@ -717,7 +691,9 @@ async function runServer() {
       if (engine._trapped) {
         engine = await loadSculta(undefined, { fresh: true });
         session = openSession(engine);
+        session.continueRevision(lastRevision);
       }
+      lastRevision = session.syncStatus().rev;
       if (logPath) {
         const error = await appendJournal(
           logPath,

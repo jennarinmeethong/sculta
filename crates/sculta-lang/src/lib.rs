@@ -7,6 +7,8 @@
 
 mod bare_expr;
 pub mod compact;
+mod diagnostics;
+pub use diagnostics::diagnostics_json;
 mod pipe_expr;
 pub mod pipeline;
 
@@ -131,19 +133,23 @@ pub fn eval_script_with_unit_typed(
         sc.take_notes();
         sc.take_warnings();
         sc.reset_work();
-        let (_, events) = sculta_core::boolean::with_tool_nudge_report(|| match dialect {
-            Dialect::Pipe => pipeline::eval_pipe_inner(sc, src),
-            Dialect::Compact => compact::eval_compact_inner(sc, src).map_err(|e| {
-                if is_invariant_violation_err(&e) {
-                    LangError::InvariantViolation {
-                        context: String::new(),
-                        part: String::new(),
-                        reason: e,
+        let time_limit = sc.time_limit();
+        let (_, events) = sculta_core::boolean::with_tool_nudge_report(|| {
+            sculta_core::cancel::interruptible(time_limit, || match dialect {
+                Dialect::Pipe => pipeline::eval_pipe_inner(sc, src),
+                Dialect::Compact => compact::eval_compact_inner(sc, src).map_err(|e| {
+                    if is_invariant_violation_err(&e) {
+                        LangError::InvariantViolation {
+                            context: String::new(),
+                            part: String::new(),
+                            reason: e,
+                        }
+                    } else {
+                        LangError::Message(e)
                     }
-                } else {
-                    LangError::Message(e)
-                }
-            }),
+                }),
+            })
+            .unwrap_or_else(|stopped| Err(LangError::Message(stopped)))
         })?;
         sc.accept_boolean_nudges("eval: nested Boolean", "scene", &events)
             .map_err(|e| LangError::from_scene("eval", e))?;
@@ -219,12 +225,18 @@ fn capabilities() -> &'static str {
              dialects: pipe, compact\n\
              calls: {}\n\
              pipe ops: {}\n\
-             export: glb obj stl 3mf step svg png (blend needs Blender)\n\
+             export: {} (blend needs Blender)\n\
              default limits (a server may set lower ones): max_statements={} max_faces_per_part={} max_work_faces=off unless SCULTA_MAX_WORK_FACES is set max_eval_ms=off unless SCULTA_EVAL_TIMEOUT_MS is set (native)\n\
              strict: on by default; repair: off by default",
             env!("CARGO_PKG_VERSION"),
             pipeline::CALL_NAMES.join(" "),
             pipeline::PIPE_OP_NAMES.join(" "),
+            sculta_core::export::SCENE_FILE_FORMATS
+                .iter()
+                .filter(|f| !["blend", "stp"].contains(f))
+                .copied()
+                .collect::<Vec<_>>()
+                .join(" "),
             defaults.max_statements,
             defaults.max_faces_per_part,
         )

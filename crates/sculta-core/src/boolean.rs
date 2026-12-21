@@ -1606,6 +1606,7 @@ fn process_csg_side(
     let root_bb = other_bvh.root_aabb;
 
     for (ti, t) in src_tris.iter().enumerate() {
+        crate::cancel::check();
         // Ultra-fast root-AABB rejection: guaranteed strictly outside opposing solid -> zero BVH/ray work!
         if !t.aabb.overlaps(&root_bb, 1e-5) {
             if let Some(flip) = keep_decision(op, is_a, Loc::Outside) {
@@ -1969,19 +1970,22 @@ impl<'a> PreparedCsgA<'a> {
         // Only spawn an OS thread for very large meshes (>=8,000 tris) on native targets (never wasm32).
         #[cfg(not(target_arch = "wasm32"))]
         let out_tris = if src_a.len() + tris_b.len() >= 8_000 {
+            let interrupt = crate::cancel::current();
             std::thread::scope(|s| {
                 let h_b = s.spawn(|| {
-                    process_csg_side(
-                        &tris_b,
-                        &meta_b,
-                        tris_a,
-                        bvh_a,
-                        op,
-                        false,
-                        f64::INFINITY,
-                        &NO_FROZEN,
-                        arr,
-                    )
+                    crate::cancel::adopt(interrupt, || {
+                        process_csg_side(
+                            &tris_b,
+                            &meta_b,
+                            tris_a,
+                            bvh_a,
+                            op,
+                            false,
+                            f64::INFINITY,
+                            &NO_FROZEN,
+                            arr,
+                        )
+                    })
                 });
                 let mut out_a =
                     process_csg_side(src_a, meta_a, &tris_b, &bvh_b, op, true, split_len, fz, arr);

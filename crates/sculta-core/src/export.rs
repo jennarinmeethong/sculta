@@ -3059,8 +3059,8 @@ const MESH_FILE_FORMATS: &[&str] = &[
     #[cfg(not(target_arch = "wasm32"))]
     "blend",
 ];
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const SCENE_FILE_FORMATS: &[&str] = &[
+/// Extensions a native scene export accepts.
+pub const SCENE_FILE_FORMATS: &[&str] = &[
     "glb", "blend", "obj", "3mf", "stl", "step", "stp", "png", "svg",
 ];
 

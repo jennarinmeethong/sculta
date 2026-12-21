@@ -151,3 +151,44 @@ fn chamfers_on_cut_solids_have_exact_volumes() {
         );
     }
 }
+
+/// Edges where one curved surface meets another. A bevel there may be clamped to a small width,
+/// but it must give a closed solid that only removes material.
+#[test]
+fn sharp_edges_between_curved_surfaces_stay_solid() {
+    for base in [
+        "cyl(0.5,2) | union(cyl(0.3,2) | rot(90,0,0))",
+        "cyl(0.5,2) | cut(cyl(0.2,2) | rot(90,0,0))",
+        "sphere(0.6) | union(cyl(0.3,2))",
+        "sphere(0.6) | cut(cyl(0.25,2))",
+    ] {
+        let (before, _) = run(&format!("a = {base}")).unwrap_or_else(|e| panic!("{base}: {e}"));
+        for segs in [1, 4] {
+            let src = format!("a = {base} | bevel(sharp, 0.03, segs={segs})");
+            let (after, _) = run(&src).unwrap_or_else(|e| panic!("{src}: {e}"));
+            assert!(
+                after.watertight && after.non_manifold_edges == 0,
+                "{src}: not a closed solid"
+            );
+            // A concave edge gains a sliver, so allow a small change either way.
+            assert!(
+                (after.volume - before.volume).abs() < 0.01,
+                "{src}: {} -> {}",
+                before.volume,
+                after.volume
+            );
+            for k in 0..3 {
+                assert!(after.bbox_min[k] >= before.bbox_min[k] - 1e-9, "{src}");
+                assert!(after.bbox_max[k] <= before.bbox_max[k] + 1e-9, "{src}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fold_between_curved_surfaces_is_refused() {
+    let err = run("a = cyl(0.5,2) | union(cyl(0.3,2) | rot(90,0,0)) | bevel(between(side,side), 0.03, segs=2)")
+        .map(|_| ())
+        .expect_err("folded bevel");
+    assert!(err.contains("folds faces"), "{err}");
+}

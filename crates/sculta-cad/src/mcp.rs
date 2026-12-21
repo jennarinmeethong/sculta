@@ -152,6 +152,18 @@ pub fn run_stdio_server_with_roots(roots: &[PathBuf]) -> io::Result<()> {
                 continue;
             }
         };
+        // One request object per line: batch arrays and scalars would otherwise look like
+        // notifications and get no reply.
+        if !req.is_object() {
+            let err = json!({
+                "jsonrpc": "2.0",
+                "id": Value::Null,
+                "error": { "code": -32600, "message": "invalid request: send one JSON-RPC object per line (batches are not supported)" }
+            });
+            writeln!(out, "{err}")?;
+            out.flush()?;
+            continue;
+        }
         if let Some(resp) = handle_request_with_roots(&req, roots) {
             writeln!(out, "{resp}")?;
             out.flush()?;

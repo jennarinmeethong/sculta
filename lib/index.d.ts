@@ -196,6 +196,8 @@ export class ScultaSession {
   insertAsset(name: string, bytes: Uint8Array): string;
   /** Cap the faces one script may produce (`0`, the default, removes the cap). */
   setWorkLimit(maxFaces: number): string;
+  /** Keep revisions rising in a session that replaces one at revision `previous`. */
+  continueRevision(previous: number): string;
   /** Evaluate a modeling script transactionally and return invariants + diff. */
   eval(code: string, opts?: SessionEvalOptions): ScultaObservation;
   /** Inspect current scene invariants without mutating state. */
