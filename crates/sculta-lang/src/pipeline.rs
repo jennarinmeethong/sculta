@@ -1407,6 +1407,7 @@ impl<'a> Parser<'a> {
 
     fn parse_stmt(&mut self) -> Result<(), String> {
         let stmt_line = self.line();
+        sculta_core::cancel::at_line(stmt_line);
         self.last_stmt_bare_selector = None;
         self.current_target = None;
         self.pending_group = None;
@@ -1452,6 +1453,7 @@ impl<'a> Parser<'a> {
                 let stored_val = match val {
                     Val::Mesh(mut m) => {
                         if !name.starts_with('_') {
+                            sculta_core::cancel::at_line(stmt_line);
                             let ctx = format!("line {stmt_line}");
                             self.scene
                                 .set_part_certified(
@@ -1733,6 +1735,7 @@ impl<'a> Parser<'a> {
                 }
                 let (pos_args, kw_args) = args_res?;
                 let was_list = matches!(cur, Val::List(_));
+                sculta_core::cancel::at_line(line);
                 let base =
                     self.mesh_or_union(cur, &format!("line {line}: pipe into '{op_name}'"))?;
                 if was_list
@@ -2041,6 +2044,7 @@ impl<'a> Parser<'a> {
         let eval_res: Result<Vec<Val>, String> = (|| {
             let mut out = Vec::with_capacity(items.len());
             for (idx, item) in items.into_iter().enumerate() {
+                sculta_core::cancel::check();
                 self.comp_steps += 1;
                 if self.comp_steps > MAX_TOTAL_COMP_STEPS {
                     return Err(format!(
@@ -2299,6 +2303,7 @@ impl<'a> Parser<'a> {
         arg_names: &ArgNames,
         line: usize,
     ) -> Result<Val, String> {
+        sculta_core::cancel::at_line(line);
         let val = self
             .eval_call_inner(name, pos, kw, arg_names, line)
             .map_err(|err| attach_topic_usage_hint(name, err))?;
@@ -3501,6 +3506,7 @@ impl<'a> Parser<'a> {
         kw: HashMap<String, Val>,
         line: usize,
     ) -> Result<(PolyMesh, Option<(bool, bool)>), String> {
+        sculta_core::cancel::at_line(line);
         let (res, events) = sculta_core::boolean::with_tool_nudge_report(|| {
             if is_boolean_op(op_name) {
                 self.apply_boolean_op_certified(mesh, known_certs, op_name, pos, kw, line)

@@ -605,7 +605,7 @@ pub fn make_revolve_with_warning(
     let n = rings.len();
     let seg_count = if closed_loop { n } else { n - 1 };
     let mut band_faces: Vec<(usize, usize, Vec<usize>)> = Vec::with_capacity(seg_count);
-    for i in 0..seg_count {
+    for i in crate::cancel::watch(0..seg_count) {
         let ni = (i + 1) % n;
         let mut faces_i = Vec::with_capacity(segs);
         match (&rings[i], &rings[ni]) {
@@ -639,7 +639,7 @@ pub fn make_revolve_with_warning(
     }
     m.ensure_outward_winding();
     if segs >= MIN_ANALYTIC_CURVED_SEGS {
-        for (i, ni, fis) in band_faces {
+        for (i, ni, fis) in crate::cancel::watch(band_faces) {
             let (r0, z0) = pts[i];
             let (r1, z1) = pts[ni];
             let dz = z1 - z0;
@@ -748,7 +748,7 @@ pub fn make_tube(
 
     let seg_count = if closed { n } else { n - 1 };
     let mut seg_face_ranges: Vec<(usize, usize, Vec3, Vec3)> = Vec::with_capacity(seg_count);
-    for i in 0..seg_count {
+    for i in crate::cancel::watch(0..seg_count) {
         let ni = (i + 1) % n;
         let f_start = m.faces.len();
         for j in 0..ring_segs {
@@ -1178,7 +1178,7 @@ fn align_ring_to_prev(prev: &[(f64, f64)], curr: &mut [(f64, f64)]) {
 
     let mut best_shift = 0usize;
     let mut best_cost = f64::INFINITY;
-    for shift in 0..n {
+    for shift in crate::cancel::watch(0..n) {
         let mut cost = 0.0;
         for (i, &(prev_x, prev_y)) in prev.iter().enumerate().take(n) {
             let j = (i + shift) % n;
@@ -1274,7 +1274,7 @@ pub fn make_loft_ext(
 
         // Accumulate smooth outward vertex normals from all incident outer quads
         let mut normals = vec![vec![Vec3::ZERO; segs]; n_rings];
-        for s in 0..(n_rings - 1) {
+        for s in crate::cancel::watch(0..(n_rings - 1)) {
             for i in 0..segs {
                 let j = (i + 1) % segs;
                 let p00 = outer_pts[s][i];
@@ -1386,7 +1386,7 @@ pub fn make_loft_ext(
         }
         rings.push(ring);
     }
-    for s in 0..(rings.len() - 1) {
+    for s in crate::cancel::watch(0..(rings.len() - 1)) {
         for i in 0..segs {
             let j = (i + 1) % segs;
             m.add_face(
@@ -1487,7 +1487,7 @@ pub fn make_sheet(
     let mut m = PolyMesh::new();
     let mut front = vec![vec![0usize; cols]; rows];
     let mut back = vec![vec![0usize; cols]; rows];
-    for r in 0..rows {
+    for r in crate::cancel::watch(0..rows) {
         for c in 0..cols {
             let n = if normals[r][c].len_sq() > 1e-24 {
                 normals[r][c].normalized()
@@ -1719,7 +1719,7 @@ pub fn make_sweep(
     let rings = add_sweep_rings(&mut m, path, closed, Vec3::Z, "sweep", &|_| prof.clone())?;
 
     let seg_count = if closed { n } else { n - 1 };
-    for i in 0..seg_count {
+    for i in crate::cancel::watch(0..seg_count) {
         let ni = (i + 1) % n;
         for j in 0..np {
             let nj = (j + 1) % np;
@@ -2180,7 +2180,7 @@ pub(crate) fn add_sweep_rings(
     }
 
     let mut rings: Vec<Vec<Vec3>> = Vec::with_capacity(n);
-    for (i, &origin) in path.iter().enumerate() {
+    for (i, &origin) in crate::cancel::watch(path.iter().enumerate()) {
         // The ring comes from the segment leaving the point; an open path's last point has none.
         let k = if closed || i + 1 < n { i } else { i - 1 };
         let incoming = if closed {
@@ -2217,7 +2217,7 @@ pub(crate) fn add_sweep_rings(
     // A miter that reaches past the far end of its segment makes some cross-section point run
     // backwards along the segment, folding the solid over itself between two rings. The
     // triangle-pair self-intersection test can miss such a fold, so it is refused here.
-    for k in 0..seg_count {
+    for k in crate::cancel::watch(0..seg_count) {
         let (a, b) = (path[k], path[(k + 1) % n]);
         let min_run = 1e-9 * (b - a).len();
         if rings[k]

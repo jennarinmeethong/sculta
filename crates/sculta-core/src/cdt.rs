@@ -648,6 +648,7 @@ impl Cdt {
         if a == b {
             return Some(());
         }
+        crate::cancel::check();
         let (pa, pb) = (self.pt(a), self.pt(b));
         let dx = pb[0] - pa[0];
         let dy = pb[1] - pa[1];
@@ -687,7 +688,7 @@ impl Cdt {
             Some(true) => {}
             None => {
                 queue.clear();
-                for (ti, tri) in self.t.iter().enumerate() {
+                for (ti, tri) in crate::cancel::watch(self.t.iter().enumerate()) {
                     for k in 0..3 {
                         let n = self.nb[ti][k];
                         if n != NONE && (n as usize) < ti {

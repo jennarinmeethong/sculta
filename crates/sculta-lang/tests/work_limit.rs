@@ -1,6 +1,7 @@
 //! Opt-in work limit (`Scene::max_work_faces`): a script that produces more faces than allowed
 //! is refused and rolled back. The count is deterministic (no clock), so it behaves the same
 //! natively and in WASM. It is checked after each operation, so it cannot interrupt one.
+//! The time limit and a host's cancel flag stop inside an operation.
 
 use sculta_core::Scene;
 use sculta_lang::{eval_script, Dialect};
@@ -116,4 +117,153 @@ fn a_stopped_operation_leaves_no_trace() {
         bytes
     };
     assert_eq!(export(true), export(false));
+}
+
+/// Long operations on a dense part. Uninterrupted, the `extrude(all)` takes tens of seconds and
+/// the others up to a few seconds.
+const LONG_OPS: &[&str] = &[
+    "bevel(all, 0.001, segs=4)",
+    "remesh(0.01)",
+    "subsurf(levels=1)",
+    "shell(0.05, open_top=false)",
+    "solidify(0.05)",
+    "decimate(ratio=0.3)",
+    "deform(\"bend\", axis=z, angle=45)",
+    "deform(\"lattice\", corners=[(0,0,0),(1,0,0),(0,1,0),(1,1,0),(0,0,1),(1,0,1),(0,1,1),(2,2,2)])",
+    "extrude(all, 0.01)",
+    "inset(all, 0.0001)",
+    "unwrap()",
+    "bisect(normal=(0,0.3,1), offset=0.1)",
+    "mirror(x)",
+    "array(3, (0.5,0,0))",
+    "cut(m2)",
+];
+const DENSE: &str = "m = icosphere(1, subdiv=5)\nm2 = m | move(0.5,0.3,0.2)";
+
+/// Each operation contains its own stopping points: with the time already up, the core function
+/// itself never returns.
+#[test]
+fn every_long_operation_has_stopping_points() {
+    use sculta_core::cancel::interruptible;
+    use sculta_core::mesh::PolyMesh;
+    use sculta_core::{deform, features, import, ops, primitives, remesh, uv};
+    use sculta_core::{EdgeSelector, FaceSelector};
+    let ball = primitives::make_icosphere(1.0, 4, 1);
+    let stops = |name: &str, op: &dyn Fn(&PolyMesh)| {
+        let expired = Some((std::time::Instant::now(), 0));
+        let stopped = interruptible(expired, || op(&ball));
+        let reason = stopped.expect_err(name);
+        assert!(reason.contains("time limit"), "{name}: {reason}");
+    };
+    stops("bevel", &|m| {
+        let _ = ops::bevel_edges(m, &EdgeSelector::All, 0.001, 2, 2);
+    });
+    stops("remesh", &|m| drop(remesh::remesh_voxel(m, 0.05, 2)));
+    stops("bisect", &|m| {
+        let up = sculta_core::math::Vec3::new(0.0, 0.3, 1.0);
+        let _ = remesh::bisect_mesh(m, up, 0.1, false, 2);
+    });
+    stops("subsurf", &|m| drop(ops::subsurf_catmull_clark(m, 1, 2)));
+    stops("shell", &|m| drop(ops::shell_solid(m, 0.05, false, 2)));
+    stops("solidify", &|m| {
+        let _ = deform::solidify_mesh(m, 0.05, -1.0, false, 2);
+    });
+    stops("decimate", &|m| drop(ops::decimate_mesh(m, 0.3, None, 2)));
+    stops("deform", &|m| {
+        let _ = deform::deform_simple(m, "twist", 'z', 45.0, 0.5, 0, 2);
+    });
+    stops("extrude", &|m| {
+        let _ = ops::extrude_faces(m, &FaceSelector::All, 0.01, None, 2);
+    });
+    stops("inset", &|m| {
+        let _ = ops::inset_faces(m, &FaceSelector::All, 0.001, 0.0, 2);
+    });
+    stops("unwrap", &|m| {
+        let _ = uv::unwrap_lscm(&mut m.clone(), 45.0, 0.01);
+    });
+    stops("features", &|m| drop(features::extract_features(m)));
+    stops("self-intersection", &|m| {
+        // A moved vertex drops the certificate a primitive is born with.
+        let m = &mut m.clone();
+        m.verts[0].x += 1e-4;
+        sculta_core::boolean::has_self_intersections(m);
+    });
+    stops("invariants", &|m| {
+        sculta_core::MeshInvariants::compute(m);
+    });
+    stops("obj import", &|_| {
+        let obj = "v 0 0 0\n".repeat(1000);
+        let _ = import::import_mesh_bytes(obj.as_bytes(), "obj");
+    });
+    stops("revolve", &|_| {
+        let profile: Vec<(f64, f64)> = (0..300).map(|i| (1.0, f64::from(i))).collect();
+        let _ = primitives::make_revolve(&profile, 32, 2);
+    });
+    stops("sweep", &|_| {
+        let path: Vec<_> = (0..300)
+            .map(|i| sculta_core::math::Vec3::new(0.0, 0.0, f64::from(i)))
+            .collect();
+        let square = [(0.0, 0.0), (0.1, 0.0), (0.1, 0.1), (0.0, 0.1)];
+        let _ = primitives::make_sweep(&square, &path, false, 2);
+    });
+}
+
+/// A stop inside any operation is prompt and rolls back to exactly the state before the script.
+#[test]
+fn every_long_operation_stops_promptly_and_rolls_back() {
+    let after = "keep = m | cut(box(0.5,0.5,3))";
+    let export = |s: &mut Scene| {
+        eval_script(s, Dialect::Pipe, after).unwrap();
+        s.export_scene_glb_bytes(true).unwrap()
+    };
+    let fresh = |s: &mut Scene| eval_script(s, Dialect::Pipe, DENSE).map(drop).unwrap();
+    let mut untouched = scene(0);
+    fresh(&mut untouched);
+    let expected = export(&mut untouched);
+    for op in LONG_OPS {
+        let mut s = scene(0);
+        fresh(&mut s);
+        let revision = s.revision();
+        // Long enough to be inside the operation in a release build, not only at its start.
+        s.max_eval_ms = 8;
+        let start = std::time::Instant::now();
+        let err = eval_script(&mut s, Dialect::Pipe, &format!("k = 5\nm = m | {op}"))
+            .expect_err("8 ms are not enough");
+        let took = start.elapsed();
+        assert!(
+            err.starts_with("line 2: script exceeds time limit (max_eval_ms=8, observed="),
+            "{op}: {err}"
+        );
+        assert!(took.as_millis() < 3000, "{op} stopped after {took:?}");
+        s.max_eval_ms = 0;
+        assert_eq!(s.revision(), revision, "{op}");
+        assert!(s.get_scalar("k").is_none(), "{op}");
+        assert!(export(&mut s) == expected, "{op} left a trace");
+    }
+}
+
+/// The error names the line of the running statement, or of the `|` step in a multi-line one.
+#[test]
+fn a_stop_names_the_running_line() {
+    let cancelled = |dialect, src: &str| {
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let mut s = Scene::new();
+        sculta_core::cancel::with_flag(flag, || eval_script(&mut s, dialect, src)).unwrap_err()
+    };
+    let pipe = "# one\n\na = box(1,1,1)";
+    assert_eq!(cancelled(Dialect::Pipe, pipe), "line 3: script cancelled");
+    let compact = "# one\nbox a 1 1 1";
+    assert_eq!(
+        cancelled(Dialect::Compact, compact),
+        "line 2: script cancelled"
+    );
+
+    let mut s = scene(0);
+    eval_script(&mut s, Dialect::Pipe, DENSE).unwrap();
+    s.max_eval_ms = 100;
+    let err = eval_script(&mut s, Dialect::Pipe, "a = m\n  | extrude(all, 0.01)").unwrap_err();
+    assert!(
+        err.starts_with("line 2: script exceeds time limit"),
+        "{err}"
+    );
 }

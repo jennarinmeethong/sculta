@@ -135,19 +135,23 @@ pub fn eval_script_with_unit_typed(
         sc.reset_work();
         let time_limit = sc.time_limit();
         let (_, events) = sculta_core::boolean::with_tool_nudge_report(|| {
-            sculta_core::cancel::interruptible(time_limit, || match dialect {
-                Dialect::Pipe => pipeline::eval_pipe_inner(sc, src),
-                Dialect::Compact => compact::eval_compact_inner(sc, src).map_err(|e| {
-                    if is_invariant_violation_err(&e) {
-                        LangError::InvariantViolation {
-                            context: String::new(),
-                            part: String::new(),
-                            reason: e,
+            sculta_core::cancel::interruptible(time_limit, || {
+                match dialect {
+                    Dialect::Pipe => pipeline::eval_pipe_inner(sc, src),
+                    Dialect::Compact => compact::eval_compact_inner(sc, src).map_err(|e| {
+                        if is_invariant_violation_err(&e) {
+                            LangError::InvariantViolation {
+                                context: String::new(),
+                                part: String::new(),
+                                reason: e,
+                            }
+                        } else {
+                            LangError::Message(e)
                         }
-                    } else {
-                        LangError::Message(e)
-                    }
-                }),
+                    }),
+                }?;
+                sc.verify_parts();
+                Ok(())
             })
             .unwrap_or_else(|stopped| Err(LangError::Message(stopped)))
         })?;

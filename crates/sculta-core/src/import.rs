@@ -61,7 +61,9 @@ pub fn read_obj_bytes(bytes: &[u8]) -> Result<PolyMesh, String> {
     let mut face_count = 0;
     let mut lines = text.lines();
     let mut continued = String::new();
+    let mut ticker = crate::cancel::Ticker::new();
     while let Some(line) = lines.next() {
+        ticker.tick(1);
         // OBJ records can span physical lines. Only copy records that actually wrap.
         let mut l = obj_line(line);
         continued.clear();
@@ -176,7 +178,7 @@ pub fn read_stl_bytes(bytes: &[u8]) -> Result<PolyMesh, String> {
             }
             let mut mesh = PolyMesh::new();
             let mut weld: HashMap<(u64, u64, u64), usize> = HashMap::with_capacity(n_tris);
-            for i in 0..n_tris {
+            for i in crate::cancel::watch(0..n_tris) {
                 let base = 84 + i * 50 + 12; // skip normal (12 bytes)
                 let mut tri = [0usize; 3];
                 for (k, slot) in tri.iter_mut().enumerate() {
@@ -228,7 +230,7 @@ pub fn read_stl_bytes(bytes: &[u8]) -> Result<PolyMesh, String> {
     // from the next facet to complete a truncated triangle.
     let mut facet: Option<SmallVec<[Vec3; 3]>> = None;
     let mut face_count = 0;
-    for line in text.lines() {
+    for line in crate::cancel::watch(text.lines()) {
         let mut nums = line.split_whitespace();
         let Some(keyword) = nums.next() else { continue };
         if keyword.eq_ignore_ascii_case("facet") {
@@ -1126,7 +1128,7 @@ pub(crate) fn read_glb_geometry(
     let mut names = HashSet::new();
     let mut face_count = 0;
     let mut vertex_count = 0;
-    for (mesh_idx, world_m, name, group) in mesh_instances {
+    for (mesh_idx, world_m, name, group) in crate::cancel::watch(mesh_instances) {
         if separate_parts && name.is_some_and(is_helper_node) {
             continue;
         }
@@ -1227,7 +1229,7 @@ pub(crate) fn read_glb_geometry(
 
             let mut world_pts: Vec<Vec3> = Vec::with_capacity(pos_count);
             let mut prim_bb = Aabb::empty();
-            for i in 0..pos_count {
+            for i in crate::cancel::watch(0..pos_count) {
                 let p_off = pos_off + i * pos_stride;
                 let [x, y, z] = [0, 1, 2].map(|k| {
                     let raw = &bin[p_off + k * pos_comp..];
@@ -1261,7 +1263,7 @@ pub(crate) fn read_glb_geometry(
             }
             let quant = *weld_quant.get_or_insert_with(|| weld_quant_from_aabb(&prim_bb));
             let mut local_v: Vec<usize> = Vec::with_capacity(pos_count);
-            for wp in world_pts {
+            for wp in crate::cancel::watch(world_pts) {
                 let vi = *weld
                     .entry(weld_key_q(wp, quant))
                     .or_insert_with(|| out.add_vert(wp));
@@ -1336,7 +1338,7 @@ pub(crate) fn read_glb_geometry(
                         .and_then(|e| e.checked_add(elem_sz));
                     if stride >= elem_sz && end_opt.is_some_and(|e| e <= bin.len()) {
                         let mut cols = Vec::with_capacity(col_count);
-                        for i in 0..col_count {
+                        for i in crate::cancel::watch(0..col_count) {
                             let base = off + i * stride;
                             let mut lin = [1.0f32; 4];
                             for (k, ch) in lin.iter_mut().enumerate().take(num_comps) {
@@ -1562,7 +1564,7 @@ pub(crate) fn read_glb_geometry(
                     return Err(format!("GLB exceeds max face budget ({MAX_IMPORT_FACES})"));
                 }
                 let mut v = Vec::with_capacity(count);
-                for i in 0..count {
+                for i in crate::cancel::watch(0..count) {
                     let o = ioff + i * elem_sz;
                     let ix = match ctype {
                         5121 => bin[o] as usize,
@@ -1583,7 +1585,9 @@ pub(crate) fn read_glb_geometry(
 
             // Strip parity advances even across degenerate connector triangles.
             let stride = if mode == 5 { 1 } else { 3 };
-            for (i, tri_local) in local_indices.windows(3).step_by(stride).enumerate() {
+            for (i, tri_local) in
+                crate::cancel::watch(local_indices.windows(3).step_by(stride).enumerate())
+            {
                 if face_count >= MAX_IMPORT_FACES {
                     return Err(format!("GLB exceeds max face budget ({MAX_IMPORT_FACES})"));
                 }
@@ -1754,7 +1758,7 @@ pub fn union_glb_parts(parts: Vec<(String, PolyMesh)>) -> Result<PolyMesh, Strin
             return Err(format!("solid conversion exceeds {MAX_OPERANDS} operands"));
         }
     }
-    for operand in &operands {
+    for operand in crate::cancel::watch(&operands) {
         let inv = MeshInvariants::compute(operand);
         if !inv.watertight || !inv.consistent_winding || inv.has_negligible_volume() {
             return Err("solid conversion requires closed, consistently wound operands".into());

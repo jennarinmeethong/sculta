@@ -134,7 +134,7 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
         }
     }
 
-    for fi in 0..mesh.faces.len() {
+    for fi in crate::cancel::watch(0..mesh.faces.len()) {
         for [ia, ib, ic] in mesh.triangulate_face(fi) {
             let v0 = mesh.verts[ia];
             let v1 = mesh.verts[ib];
@@ -206,8 +206,9 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
     let idx3 = |x: usize, y: usize, z: usize| -> usize { (z * ny + y) * nx + x };
     let mut inside = vec![false; nx * ny * nz];
     for iz in 1..(nz - 1) {
+        crate::cancel::check();
         let row_off = iz * ny;
-        for iy in 1..(ny - 1) {
+        for iy in crate::cancel::watch(1..(ny - 1)) {
             let xs = &mut scanlines[row_off + iy];
             if xs.len() < 2 {
                 continue;
@@ -275,9 +276,10 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
     for _pass in 0..max_passes {
         let mut changed = false;
         for z in 0..(nz - 1) {
+            crate::cancel::check();
             let z0_in = z >= 1 && z <= nz - 2;
             let z1_in = z < nz - 2;
-            for y in 0..(ny - 1) {
+            for y in crate::cancel::watch(0..(ny - 1)) {
                 let y0_in = y >= 1 && y <= ny - 2;
                 let y1_in = y < ny - 2;
                 for x in 0..(nx - 1) {
@@ -409,8 +411,9 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
     ];
 
     for z in 0..(nz - 1) {
+        crate::cancel::check();
         let pz0 = origin.z + (z as f64) * h;
-        for y in 0..(ny - 1) {
+        for y in crate::cancel::watch(0..(ny - 1)) {
             let py0 = origin.y + (y as f64) * h;
             for x in 0..(nx - 1) {
                 let mut mask = 0u8;
@@ -525,7 +528,8 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
     }
 
     for z in 1..(nz - 1) {
-        for y in 1..(ny - 1) {
+        crate::cancel::check();
+        for y in crate::cancel::watch(1..(ny - 1)) {
             for x in 1..(nx - 1) {
                 let s0 = inside[idx3(x, y, z)];
                 if x + 1 < nx && s0 != inside[idx3(x + 1, y, z)] {
@@ -584,7 +588,7 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
     let taubin_passes: usize = 2;
     let nv = out.verts.len();
     let mut nbrs: Vec<Vec<usize>> = vec![Vec::with_capacity(6); nv];
-    for f in &out.faces {
+    for f in crate::cancel::watch(&out.faces) {
         let k = f.verts.len();
         for i in 0..k {
             let a = f.verts[i];
@@ -601,7 +605,7 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
     for _ in 0..taubin_passes {
         for &factor in &[taubin_lambda, taubin_mu] {
             prev.copy_from_slice(&out.verts);
-            for vi in 0..nv {
+            for vi in crate::cancel::watch(0..nv) {
                 let nb = &nbrs[vi];
                 if nb.is_empty() {
                     continue;
@@ -630,7 +634,7 @@ pub fn remesh_voxel(mesh: &PolyMesh, voxel_size: f64, op_id: u32) -> Result<Poly
             }
             v_norm.fill(Vec3::ZERO);
             let mut area_sum = 0.0f64;
-            for fi in 0..out.faces.len() {
+            for fi in crate::cancel::watch(0..out.faces.len()) {
                 let fa = out.face_area(fi);
                 let fn_ = out.face_normal(fi) * fa;
                 area_sum += fa;
@@ -730,7 +734,7 @@ fn bisect_plane_direct(mesh: &PolyMesh, dir: Vec3, d_plane: f64, op_id: u32) -> 
     };
 
     // Clip every triangulated face of `mesh`, preserving original material & face tag.
-    for fi in 0..mesh.faces.len() {
+    for fi in crate::cancel::watch(0..mesh.faces.len()) {
         let mat_id = mesh.faces[fi].mat_id;
         let tags = mesh.faces[fi].tags.clone();
         let face_op = mesh.faces[fi].op_id;
@@ -815,7 +819,7 @@ fn bisect_plane_direct(mesh: &PolyMesh, dir: Vec3, d_plane: f64, op_id: u32) -> 
     // Use BTreeMap so loop extraction and cap triangulation are 100% deterministic across native & WASM.
     let mut directed: std::collections::BTreeMap<(usize, usize), usize> =
         std::collections::BTreeMap::new();
-    for f in &out.faces {
+    for f in crate::cancel::watch(&out.faces) {
         let n = f.verts.len();
         for i in 0..n {
             let u = f.verts[i];
@@ -826,7 +830,7 @@ fn bisect_plane_direct(mesh: &PolyMesh, dir: Vec3, d_plane: f64, op_id: u32) -> 
     let mut next_map: std::collections::BTreeMap<usize, Vec<usize>> =
         std::collections::BTreeMap::new();
     let mut boundary_count = 0usize;
-    for (&(u, v), &cnt) in &directed {
+    for (&(u, v), &cnt) in crate::cancel::watch(&directed) {
         let rev_cnt = directed.get(&(v, u)).copied().unwrap_or(0);
         if cnt > rev_cnt {
             if cnt - rev_cnt != 1
@@ -863,6 +867,7 @@ fn bisect_plane_direct(mesh: &PolyMesh, dir: Vec3, d_plane: f64, op_id: u32) -> 
     // Stitch boundary half-edges into closed loops (if a vertex has degree > 1, turn sharpest right).
     let mut loops: Vec<Vec<usize>> = Vec::new();
     while let Some((&start, nexts)) = next_map.iter().find(|(_, vs)| !vs.is_empty()) {
+        crate::cancel::check();
         let first_next = nexts[0];
         let mut loop_v = vec![start];
         if let Some(vs) = next_map.get_mut(&start) {
@@ -917,7 +922,7 @@ fn bisect_plane_direct(mesh: &PolyMesh, dir: Vec3, d_plane: f64, op_id: u32) -> 
     type OuterLoop2d = (Vec<(f64, f64)>, Vec<usize>, f64);
     let mut outers: Vec<OuterLoop2d> = Vec::new();
     let mut holes: Vec<crate::curves::HoleLoop2d> = Vec::new();
-    for lv in loops {
+    for lv in crate::cancel::watch(loops) {
         let pts: Vec<(f64, f64)> = lv.iter().map(|&vi| proj2d(vi)).collect();
         let area = crate::curves::poly_area_2d(&pts);
         if area > 1e-12 {
@@ -935,7 +940,7 @@ fn bisect_plane_direct(mesh: &PolyMesh, dir: Vec3, d_plane: f64, op_id: u32) -> 
     for (h_pts, h_idx) in holes {
         let probe = h_pts[0];
         let mut best_outer: Option<(usize, f64)> = None;
-        for (oi, (o_pts, _, o_area)) in outers.iter().enumerate() {
+        for (oi, (o_pts, _, o_area)) in crate::cancel::watch(outers.iter().enumerate()) {
             if crate::curves::pt_in_poly_2d(probe, o_pts)
                 && best_outer.is_none_or(|(_, ba)| *o_area < ba)
             {

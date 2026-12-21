@@ -67,7 +67,7 @@ pub fn eval_nurbs_3d(
     }
 
     let mut out = Vec::with_capacity(segs + 1);
-    for s in 0..=segs {
+    for s in crate::cancel::watch(0..=segs) {
         let u = if s == segs {
             1.0 - 1e-12
         } else {
@@ -167,6 +167,7 @@ fn ear_clip_2d(poly: &[(f64, f64)], indices: &[usize]) -> Vec<[usize; 3]> {
     let mut tris = Vec::with_capacity(poly.len().saturating_sub(2));
     let mut guard = poly.len() * poly.len() + 16;
     while rem.len() > 3 && guard > 0 {
+        crate::cancel::check();
         guard -= 1;
         let m = rem.len();
         let mut clipped = false;
@@ -320,7 +321,7 @@ fn choose_hole_bridge(
         |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-10 && (a.1 - b.1).abs() < 1e-10;
     for strict in [true, false] {
         let mut best: Option<(usize, f64)> = None;
-        for oi in 0..sn {
+        for oi in crate::cancel::watch(0..sn) {
             let op = stitched[oi];
             let dx = op.0 - hp.0;
             let dy = op.1 - hp.1;
@@ -631,7 +632,7 @@ pub fn make_sweep_advanced(
 
     let seg_count = if closed { n } else { n - 1 };
     let np = prof.len();
-    for i in 0..seg_count {
+    for i in crate::cancel::watch(0..seg_count) {
         let ni = (i + 1) % n;
         for j in 0..np {
             let nj = (j + 1) % np;

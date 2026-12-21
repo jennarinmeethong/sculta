@@ -16,7 +16,7 @@ fn triangulate_for_deform(mesh: &PolyMesh, op_id: u32) -> PolyMesh {
     cur.smooth_angle_deg = mesh.smooth_angle_deg;
     cur.weighted_normals = mesh.weighted_normals;
     cur.pivot = mesh.pivot;
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         for tri in mesh.triangulate_face(fi) {
             let nf = cur.add_face(SmallVec::from_slice(&tri), op_id, None);
             cur.faces[nf].mat_id = f.mat_id;
@@ -44,7 +44,7 @@ pub fn subdivide_for_deform(mesh: &PolyMesh, axis: char, steps: usize, op_id: u3
     // Up to 4 uniform midpoint-refinement passes until longest edge <= target_len (capped at 40k tris)
     for _pass in 0..4 {
         let mut max_e = 0.0f64;
-        for f in &cur.faces {
+        for f in crate::cancel::watch(&cur.faces) {
             if f.verts.len() != 3 {
                 continue;
             }
@@ -76,7 +76,7 @@ pub fn subdivide_for_deform(mesh: &PolyMesh, axis: char, steps: usize, op_id: u3
                 id
             })
         };
-        for f in &cur.faces {
+        for f in crate::cancel::watch(&cur.faces) {
             if f.verts.len() != 3 {
                 continue;
             }
@@ -162,7 +162,7 @@ fn subdivide_across_axis(mesh: &PolyMesh, axis: char, steps: usize, op_id: u32) 
     let mut bounds: Vec<f64> = Vec::new();
     let mut piece: Vec<usize> = Vec::new();
     let mut tris: Vec<[usize; 3]> = Vec::new();
-    for f in &cur.faces {
+    for f in crate::cancel::watch(&cur.faces) {
         let v = [f.verts[0], f.verts[1], f.verts[2]];
         let (t0, t1) = span(&cur, &f.verts);
         let crossed = between(&planes, t0, t1);
@@ -248,7 +248,7 @@ pub fn solidify_mesh(
     let z_tol = (1e-4 * bb.size().z).max(1e-9);
     let mut keep_faces: Vec<usize> = Vec::with_capacity(mesh.faces.len());
     let mut skipped_top = 0usize;
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if open_top {
             let n = mesh.face_normal(fi);
             let z_avg = f.verts.iter().map(|&vi| mesh.verts[vi].z).sum::<f64>()
@@ -278,7 +278,7 @@ pub fn solidify_mesh(
     let mut v_norm = vec![Vec3::ZERO; nv];
     let mut v_face_normals: Vec<Vec<Vec3>> = vec![Vec::new(); nv];
 
-    for &fi in &keep_faces {
+    for &fi in crate::cancel::watch(&keep_faces) {
         let f = &mesh.faces[fi];
         let fnrm = mesh.face_normal(fi);
         if fnrm.len_sq() < 1e-12 {
@@ -300,7 +300,7 @@ pub fn solidify_mesh(
 
     // Even-thickness offset: d_v = thickness / mean(dot(n_v, n_f)), miter-clamped to [1.0, 2.2]
     let mut v_disp = vec![Vec3::ZERO; nv];
-    for vi in 0..nv {
+    for vi in crate::cancel::watch(0..nv) {
         let n = v_norm[vi].normalized();
         if n.len_sq() < 1e-12 {
             continue;
@@ -352,7 +352,7 @@ pub fn solidify_mesh(
     let mut outer_map: Vec<Option<usize>> = vec![None; nv];
     let mut inner_map: Vec<Option<usize>> = vec![None; nv];
 
-    for &fi in &keep_faces {
+    for &fi in crate::cancel::watch(&keep_faces) {
         for &vi in &mesh.faces[fi].verts {
             if outer_map[vi].is_none() {
                 let p_out = mesh.verts[vi] + v_disp[vi] * outer_fac;
@@ -368,7 +368,7 @@ pub fn solidify_mesh(
         std::collections::BTreeMap::new();
     let mut has_pinched_face = false;
     let mut turned_inside_out = false;
-    for &fi in &keep_faces {
+    for &fi in crate::cancel::watch(&keep_faces) {
         let f = &mesh.faces[fi];
         let k = f.verts.len();
         // Outer shell face (original winding)
@@ -467,7 +467,7 @@ pub fn solidify_mesh(
     }
 
     // Bridge every naked boundary half-edge (a -> b where (b -> a) is absent) with a rim quad
-    for (&(a, b), &cnt) in &dir_count {
+    for (&(a, b), &cnt) in crate::cancel::watch(&dir_count) {
         if cnt == 1 && !dir_count.contains_key(&(b, a)) {
             let oa = outer_map[a].expect("boundary vertex mapped to outer shell");
             let ob = outer_map[b].expect("boundary vertex mapped to outer shell");
@@ -516,7 +516,7 @@ fn loop_self_intersects_2d(pts: &[(f64, f64)]) -> bool {
     if n < 4 {
         return false;
     }
-    for i in 0..n {
+    for i in crate::cancel::watch(0..n) {
         let a = pts[i];
         let b = pts[(i + 1) % n];
         for j in (i + 2)..n {
@@ -607,7 +607,7 @@ fn clip_and_cap_wall_z(
         id
     };
 
-    for (fi, f) in wall.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(wall.faces.iter().enumerate()) {
         if f.verts.len() != 3 {
             continue;
         }
@@ -708,7 +708,7 @@ fn clip_and_cap_wall_z(
     let plane_tol = (2.0 * eps).max(1e-9);
     let mut directed: std::collections::BTreeMap<(usize, usize), usize> =
         std::collections::BTreeMap::new();
-    for f in &out.faces {
+    for f in crate::cancel::watch(&out.faces) {
         let n = f.verts.len();
         for i in 0..n {
             let u = f.verts[i];
@@ -719,7 +719,7 @@ fn clip_and_cap_wall_z(
     let mut next_map: std::collections::BTreeMap<usize, Vec<usize>> =
         std::collections::BTreeMap::new();
     let mut boundary_count = 0usize;
-    for (&(u, v), &cnt) in &directed {
+    for (&(u, v), &cnt) in crate::cancel::watch(&directed) {
         let rev_cnt = directed.get(&(v, u)).copied().unwrap_or(0);
         if cnt > rev_cnt
             && (out.verts[u].z - z_plane).abs() <= plane_tol
@@ -742,6 +742,7 @@ fn clip_and_cap_wall_z(
 
     let mut loops: Vec<Vec<usize>> = Vec::new();
     while let Some((&start, nexts)) = next_map.iter().find(|(_, vs)| !vs.is_empty()) {
+        crate::cancel::check();
         let first_next = nexts[0];
         let mut loop_v = vec![start];
         if let Some(vs) = next_map.get_mut(&start) {
@@ -809,10 +810,10 @@ fn clip_and_cap_wall_z(
     }
 
     let mut assigned_holes: Vec<Vec<crate::curves::HoleLoop2d>> = vec![Vec::new(); outers.len()];
-    for (h_pts, h_idx) in holes {
+    for (h_pts, h_idx) in crate::cancel::watch(holes) {
         let probe = h_pts[0];
         let mut best_outer: Option<(usize, f64)> = None;
-        for (oi, (o_pts, _, o_area)) in outers.iter().enumerate() {
+        for (oi, (o_pts, _, o_area)) in crate::cancel::watch(outers.iter().enumerate()) {
             if crate::curves::pt_in_poly_2d(probe, o_pts)
                 && best_outer.is_none_or(|(_, ba)| *o_area < ba)
             {
@@ -866,7 +867,7 @@ fn solidify_trimmed_z_caps(
     let mut bot_faces: Vec<usize> = Vec::new();
     let mut top_faces: Vec<usize> = Vec::new();
     let mut side_faces: Vec<usize> = Vec::with_capacity(keep_faces.len());
-    for &fi in keep_faces {
+    for &fi in crate::cancel::watch(keep_faces) {
         let f = &mesh.faces[fi];
         let n = mesh.face_normal(fi);
         let z_avg =
@@ -912,7 +913,7 @@ fn solidify_trimmed_z_caps(
     let nv = mesh.verts.len();
     let mut v_norm = vec![Vec3::ZERO; nv];
     let mut v_face_normals: Vec<Vec<Vec3>> = vec![Vec::new(); nv];
-    for &fi in &side_faces {
+    for &fi in crate::cancel::watch(&side_faces) {
         let f = &mesh.faces[fi];
         let fnrm = mesh.face_normal(fi);
         if fnrm.len_sq() < 1e-12 {
@@ -932,7 +933,7 @@ fn solidify_trimmed_z_caps(
         }
     }
     let mut v_disp_side = vec![Vec3::ZERO; nv];
-    for vi in 0..nv {
+    for vi in crate::cancel::watch(0..nv) {
         let n = v_norm[vi].normalized();
         if n.len_sq() < 1e-12 {
             continue;
@@ -952,7 +953,7 @@ fn solidify_trimmed_z_caps(
     wall.materials = mesh.materials.clone();
     let mut orig_to_wall: Vec<Option<usize>> = vec![None; nv];
     let mut wall_orig_normals: Vec<Vec3> = Vec::with_capacity(side_faces.len() * 2);
-    for &fi in &side_faces {
+    for &fi in crate::cancel::watch(&side_faces) {
         let f = &mesh.faces[fi];
         let mat_id = f.mat_id;
         for [a, b, c] in mesh.triangulate_face(fi) {
@@ -1014,7 +1015,7 @@ fn solidify_trimmed_z_caps(
     let mut outer_map: Vec<Option<usize>> = vec![None; nv];
     let mut dir_count: std::collections::BTreeMap<(usize, usize), usize> =
         std::collections::BTreeMap::new();
-    for &fi in keep_faces {
+    for &fi in crate::cancel::watch(keep_faces) {
         let f = &mesh.faces[fi];
         let k = f.verts.len();
         let mut ov: SmallVec<[usize; 4]> = SmallVec::with_capacity(k);
@@ -1050,14 +1051,14 @@ fn solidify_trimmed_z_caps(
     for &v in &wall.verts {
         out.add_vert(v);
     }
-    for f in &wall.faces {
+    for f in crate::cancel::watch(&wall.faces) {
         let mut iv: SmallVec<[usize; 4]> = f.verts.iter().map(|&vi| inner_base + vi).collect();
         iv.reverse();
         let ifi = out.add_face(iv, op_id, Some("cavity"));
         out.faces[ifi].mat_id = f.mat_id;
     }
 
-    for (&(a, b), &cnt) in &dir_count {
+    for (&(a, b), &cnt) in crate::cancel::watch(&dir_count) {
         if cnt == 1 && !dir_count.contains_key(&(b, a)) {
             let oa = outer_map[a]?;
             let ob = outer_map[b]?;
@@ -1118,6 +1119,7 @@ pub fn deform_simple(
 
     // Subdivide along longitudinal axis for smooth curvature
     let mut out = subdivide_across_axis(mesh, axis, auto_steps, op_id);
+    crate::cancel::check();
     let bb = out.aabb();
     let c = bb.center();
     let sz = bb.size();
@@ -1234,6 +1236,7 @@ pub fn deform_curve(
         return Err("deform_curve exceeds 256 path points".into());
     }
     let mut out = subdivide_across_axis(mesh, axis, path.len().clamp(8, 24), op_id);
+    crate::cancel::check();
     let bb = out.aabb();
     let c = bb.center();
     let sz = bb.size();
@@ -1292,7 +1295,7 @@ pub fn deform_curve(
         _ => (bb.min.z, sz.z.max(1e-6)),
     };
 
-    for v in &mut out.verts {
+    for v in crate::cancel::watch(&mut out.verts) {
         let (u, lx, ly) = match axis {
             'x' | 'X' => ((v.x - min_t) / span_t, v.y - c.y, v.z - c.z),
             'y' | 'Y' => ((v.y - min_t) / span_t, v.x - c.x, v.z - c.z),
@@ -1326,13 +1329,14 @@ pub fn deform_lattice(
         return Err("lattice: empty mesh".into());
     }
     let mut out = subdivide_for_deform(mesh, 'z', 6, op_id);
+    crate::cancel::check();
     let bb = out.aabb();
     let sz = bb.size();
     let sx = sz.x.max(1e-6);
     let sy = sz.y.max(1e-6);
     let sz_l = sz.z.max(1e-6);
 
-    for v in &mut out.verts {
+    for v in crate::cancel::watch(&mut out.verts) {
         let u = ((v.x - bb.min.x) / sx).clamp(0.0, 1.0);
         let w = ((v.y - bb.min.y) / sy).clamp(0.0, 1.0);
         let t = ((v.z - bb.min.z) / sz_l).clamp(0.0, 1.0);

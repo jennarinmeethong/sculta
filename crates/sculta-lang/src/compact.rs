@@ -417,6 +417,7 @@ pub(crate) fn eval_compact_inner(scene: &mut Scene, src: &str) -> Result<(), Str
             continue;
         }
         charge_changed_part(scene, &mut charged_rev)?;
+        sculta_core::cancel::at_line(line);
         stmts += 1;
         if scene.max_statements > 0 && stmts > scene.max_statements {
             return Err(format!(

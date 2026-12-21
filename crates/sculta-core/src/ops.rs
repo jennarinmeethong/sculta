@@ -41,7 +41,7 @@ pub fn extrude_faces(
         d.normalized()
     } else {
         let mut s = Vec3::ZERO;
-        for &fi in &sorted_selected {
+        for &fi in crate::cancel::watch(&sorted_selected) {
             s += mesh.face_normal(fi);
         }
         s.normalized()
@@ -62,7 +62,7 @@ pub fn extrude_faces(
     // stitching walls: they would fold back through the solid and the moved cap would pass
     // through it. It is a pocket: subtract the swept prism from the part instead.
     let mut own_normal = Vec3::ZERO;
-    for &fi in &sorted_selected {
+    for &fi in crate::cancel::watch(&sorted_selected) {
         own_normal += mesh.face_normal(fi) * mesh.face_area(fi);
     }
     if offset.dot(own_normal) < 0.0 {
@@ -73,7 +73,7 @@ pub fn extrude_faces(
     // Collect boundary directed edges of the selected region
     let mut sel_dir_edges: HashSet<(usize, usize)> = HashSet::new();
     let mut sel_verts: HashSet<usize> = HashSet::new();
-    for &fi in &selected {
+    for &fi in crate::cancel::watch(&selected) {
         let fv = &mesh.faces[fi].verts;
         let n = fv.len();
         for i in 0..n {
@@ -86,7 +86,7 @@ pub fn extrude_faces(
     let mut dup_map: HashMap<usize, usize> = HashMap::new();
     let mut sorted_verts: Vec<usize> = sel_verts.into_iter().collect();
     sorted_verts.sort_unstable();
-    for v in sorted_verts {
+    for v in crate::cancel::watch(sorted_verts) {
         let nv = out.add_vert(mesh.verts[v] + offset);
         dup_map.insert(v, nv);
     }
@@ -94,7 +94,7 @@ pub fn extrude_faces(
     // Move selected faces onto duplicated vertices (preserving tags + adding "cap").
     // Iterate in sorted face-index order so newly allocated analytic surface IDs are deterministic.
     let mut shifted_surfs: HashMap<u32, u32> = HashMap::new();
-    for &fi in &sorted_selected {
+    for &fi in crate::cancel::watch(&sorted_selected) {
         for vi in &mut out.faces[fi].verts {
             *vi = dup_map[vi];
         }
@@ -114,13 +114,12 @@ pub fn extrude_faces(
     }
 
     // Stitch boundary edges of the selected region with quad walls
-    let mut wall_edges: Vec<(usize, usize)> = sel_dir_edges
-        .iter()
+    let mut wall_edges: Vec<(usize, usize)> = crate::cancel::watch(&sel_dir_edges)
         .copied()
         .filter(|&(u, v)| !sel_dir_edges.contains(&(v, u)))
         .collect();
     wall_edges.sort_unstable();
-    for (u, v) in wall_edges {
+    for (u, v) in crate::cancel::watch(wall_edges) {
         let nu = dup_map[&u];
         let nv = dup_map[&v];
         out.add_face(smallvec![u, v, nv, nu], op_id, Some("wall"));
@@ -145,7 +144,7 @@ fn extrude_inward_pocket(
     let mut top: HashMap<usize, usize> = HashMap::new();
     let mut bot: HashMap<usize, usize> = HashMap::new();
     let mut dir_edges: HashSet<(usize, usize)> = HashSet::new();
-    for &fi in &sel_sorted {
+    for &fi in crate::cancel::watch(&sel_sorted) {
         let fv = &mesh.faces[fi].verts;
         let n = fv.len();
         for i in 0..n {
@@ -159,7 +158,7 @@ fn extrude_inward_pocket(
             dir_edges.insert((v, fv[(i + 1) % n]));
         }
     }
-    for &fi in &sel_sorted {
+    for &fi in crate::cancel::watch(&sel_sorted) {
         let fv = &mesh.faces[fi].verts;
         let up: SmallVec<[usize; 4]> = fv.iter().map(|v| top[v]).collect();
         let down: SmallVec<[usize; 4]> = fv.iter().rev().map(|v| bot[v]).collect();
@@ -172,7 +171,7 @@ fn extrude_inward_pocket(
         .filter(|&(u, v)| !dir_edges.contains(&(v, u)))
         .collect();
     walls.sort_unstable();
-    for (u, v) in walls {
+    for (u, v) in crate::cancel::watch(walls) {
         tool.add_face(smallvec![top[&v], top[&u], bot[&u], bot[&v]], op_id, None);
     }
     let tool_vol = tool.signed_volume();
@@ -194,7 +193,7 @@ fn extrude_inward_pocket(
         return Err(format!("extrude: inward distance {dist} pushes the selected faces through the whole part (nothing would remain)"));
     }
     let dir = offset.normalized();
-    for fi in 0..out.faces.len() {
+    for fi in crate::cancel::watch(0..out.faces.len()) {
         if out.faces[fi].has_tag("bool:extrude") {
             let tag = if out.face_normal(fi).dot(dir) < -0.5 {
                 "cap"
@@ -237,7 +236,7 @@ pub fn inset_faces(
     out.weighted_normals = mesh.weighted_normals;
     out.surfaces = mesh.surfaces.clone();
 
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if !sel_set.contains(&fi) {
             out.faces.push(f.clone());
             continue;
@@ -668,7 +667,7 @@ fn extract_z_prism_footprint(mesh: &PolyMesh) -> Option<ZPrismFootprint> {
 
     let mut top_faces: Vec<usize> = Vec::new();
     let mut bot_count = 0usize;
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         if f.verts.len() < 3 {
             return None;
         }
@@ -872,7 +871,7 @@ fn tag_matching_curved_surfaces(dst: &mut PolyMesh, candidates: &[(AnalyticSurfa
     }
     let tol = 1e-4 * bb.size().len().max(1.0);
     let mut assigned_ids: Vec<Option<u32>> = vec![None; candidates.len()];
-    for fi in 0..dst.faces.len() {
+    for fi in crate::cancel::watch(0..dst.faces.len()) {
         let fnrm = dst.face_normal(fi);
         if fnrm.len_sq() < 0.5 {
             continue;
@@ -908,7 +907,7 @@ fn tag_matching_curved_surfaces(dst: &mut PolyMesh, candidates: &[(AnalyticSurfa
 
 /// Tag all remaining untagged planar faces of `dst` with exact [`AnalyticSurface::Plane`] entries.
 fn tag_untagged_planar_faces(dst: &mut PolyMesh) {
-    for fi in 0..dst.faces.len() {
+    for fi in crate::cancel::watch(0..dst.faces.len()) {
         if dst.faces[fi].surface.is_some() {
             continue;
         }
@@ -933,7 +932,7 @@ fn tag_untagged_planar_faces(dst: &mut PolyMesh) {
 fn collect_z_cylinder_surfaces(mesh: &PolyMesh) -> Vec<(AnalyticSurface, bool)> {
     let mut out: Vec<(AnalyticSurface, bool)> = Vec::new();
     let mut seen: Vec<(u32, bool)> = Vec::new();
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         if let Some(sr) = f.surface {
             if seen.contains(&(sr.id, sr.same_sense)) {
                 continue;
@@ -1101,10 +1100,10 @@ fn transfer_face_materials(src: &PolyMesh, dst: &mut PolyMesh) {
             (c, n, src.faces[fi].mat_id)
         })
         .collect();
-    for fi in 0..dst.faces.len() {
+    for fi in crate::cancel::watch(0..dst.faces.len()) {
         let (c, n) = info(dst, fi);
         let mut best: Option<(f64, u16)> = None;
-        for &(sc, sn, mid) in &src_info {
+        for &(sc, sn, mid) in crate::cancel::watch(&src_info) {
             // Prefer faces facing the same way; break ties by distance.
             let facing = n.dot(sn);
             if facing < 0.5 {
@@ -2052,6 +2051,7 @@ fn bevel_general_polyhedron(
 ) -> Result<(PolyMesh, Option<f64>), String> {
     let segments = segments.clamp(1, 8);
     let sel_set: HashSet<(usize, usize)> = selected_edges.iter().copied().collect();
+    crate::cancel::check();
     let mut out = PolyMesh::new();
     out.materials = mesh.materials.clone();
     out.surfaces = mesh.surfaces.clone();
@@ -2102,6 +2102,7 @@ fn bevel_general_polyhedron(
     };
 
     for (vi, (&p, inc)) in mesh.verts.iter().zip(&v_inc).enumerate() {
+        crate::cancel::check();
         if !affected_verts.contains(&vi) {
             let nvi = add_out_vert(p, Vec3::ZERO, Vec3::ZERO);
             for &(fi, _, _) in inc {
@@ -2397,6 +2398,7 @@ fn bevel_general_polyhedron(
     // (e.g. a narrow boolean triangulation sliver on a flat cap next to a hole).
     let mut global_scale = 1.0f64;
     for (fi, &n_orig) in face_normals.iter().enumerate() {
+        crate::cancel::check();
         if n_orig.len_sq() < 1e-12 {
             continue;
         }
@@ -2473,6 +2475,7 @@ fn bevel_general_polyhedron(
     // 1. Emit original faces with their sector-mapped vertices (expanding 2-vert isolated cap pairs
     // along `rails.rail` when `segments > 1` so flat caps stay T-junction-free).
     for (fi, f) in mesh.faces.iter().enumerate() {
+        crate::cancel::check();
         let mut new_fv: SmallVec<[usize; 4]> = SmallVec::with_capacity(f.verts.len() + segments);
         for &v in &f.verts {
             if let Some(nvs) = face_corner_map.get(&(fi, v)) {
@@ -2509,6 +2512,7 @@ fn bevel_general_polyhedron(
     sorted_sel.sort_unstable();
     let mut strips_emitted = 0usize;
     for (u, v) in sorted_sel {
+        crate::cancel::check();
         let Some(inc_faces) = adj.edge_faces.get(&(u, v)) else {
             continue;
         };
@@ -2590,6 +2594,7 @@ fn bevel_general_polyhedron(
 
     // 3. Emit vertex corner polygons / smooth rational-conic patches at >= 3-selected-edge junctions
     for (poly, cmat) in corner_polys {
+        crate::cancel::check();
         if poly.len() < 3 {
             continue;
         }
@@ -2641,6 +2646,7 @@ fn bevel_general_polyhedron(
     // general polyhedron chamfers (e.g. `box | bevel("all", w)`) lift cleanly to analytic STEP.
     let planarity_tol = (out.aabb().size().len() * 1e-5).max(1e-7);
     for fi in 0..out.faces.len() {
+        crate::cancel::check();
         if out.faces[fi].surface.is_some() || out.faces[fi].verts.len() < 3 {
             continue;
         }
@@ -2700,13 +2706,13 @@ fn catmull_clark_step(mesh: &PolyMesh, crease_cos: Option<f64>, op_id: u32) -> P
     let mut v_face_cnt = vec![0u32; n_verts];
     let mut corner_offsets: Vec<usize> = Vec::with_capacity(n_faces + 1);
     corner_offsets.push(0);
-    for f in &mesh.faces {
+    for f in crate::cancel::watch(&mesh.faces) {
         corner_offsets.push(corner_offsets.last().copied().unwrap_or(0) + f.verts.len());
     }
     let total_corners = *corner_offsets.last().unwrap_or(&0);
     let mut half_edges: Vec<(u64, u32, u32)> = Vec::with_capacity(total_corners);
 
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         let k = f.verts.len();
         let base = corner_offsets[fi];
         let mut sum = Vec3::ZERO;
@@ -2744,7 +2750,9 @@ fn catmull_clark_step(mesh: &PolyMesh, crease_cos: Option<f64>, op_id: u32) -> P
 
     let mut i = 0;
     let m = half_edges.len();
+    let mut ticker = crate::cancel::Ticker::new();
     while i < m {
+        ticker.tick(1);
         let key = half_edges[i].0;
         let u = (key >> 32) as usize;
         let v = (key & 0xFFFF_FFFF) as usize;
@@ -2805,7 +2813,7 @@ fn catmull_clark_step(mesh: &PolyMesh, crease_cos: Option<f64>, op_id: u32) -> P
     out.faces.reserve(n_faces * 4);
 
     // 3. Updated original vertices at indices 0..n_verts (DeRose crease/corner rules!)
-    for vi in 0..n_verts {
+    for vi in crate::cancel::watch(0..n_verts) {
         let p = mesh.verts[vi];
         let np = if v_bnd_cnt[vi] >= 3 {
             // Sharp corner (3+ crease edges meet): pin exact vertex position!
@@ -2835,7 +2843,7 @@ fn catmull_clark_step(mesh: &PolyMesh, crease_cos: Option<f64>, op_id: u32) -> P
     out.verts.extend_from_slice(&edge_pts);
 
     // 6. Emit one quad per face corner via O(1) direct `corner_edge` table lookup
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         let fp_idx = face_pt_base + fi;
         let base = corner_offsets[fi];
         let k = f.verts.len();
@@ -2896,7 +2904,7 @@ pub fn shell_solid(
         let inner_outer = offset_polygon_2d(&outer, thickness)
             .ok_or_else(|| "shell thickness exceeds wall or notch width".to_string())?;
         let mut inner_holes: Vec<Vec<(f64, f64)>> = Vec::with_capacity(holes.len());
-        for hole in &holes {
+        for hole in crate::cancel::watch(&holes) {
             let ih = offset_polygon_2d(hole, thickness)
                 .ok_or_else(|| "shell thickness exceeds hole offset clearance".to_string())?;
             if !loops_disjoint_and_contained(&inner_outer, &ih) {
@@ -2947,7 +2955,7 @@ pub fn shell_solid(
             // Collect per-vertex incident vertical side-face normals on `cavity`.
             let nv = cavity.verts.len();
             let mut v_side_normals: Vec<SmallVec<[Vec3; 2]>> = vec![SmallVec::new(); nv];
-            for fi in 0..cavity.faces.len() {
+            for fi in crate::cancel::watch(0..cavity.faces.len()) {
                 let n = cavity.face_normal(fi);
                 if n.len_sq() > 0.5 && n.z.abs() < 0.25 {
                     for &vi in &cavity.faces[fi].verts {
@@ -2955,7 +2963,7 @@ pub fn shell_solid(
                     }
                 }
             }
-            for (vi, side_normals) in v_side_normals.iter().enumerate() {
+            for (vi, side_normals) in crate::cancel::watch(v_side_normals.iter().enumerate()) {
                 if side_normals.is_empty() {
                     continue;
                 }
@@ -3289,7 +3297,7 @@ type DecimationTri = ([usize; 3], u16, SmallVec<[Tag; 2]>);
 
 fn decimation_triangles(mesh: &PolyMesh) -> Vec<DecimationTri> {
     let mut tris = Vec::new();
-    for (fi, f) in mesh.faces.iter().enumerate() {
+    for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
         for tri in mesh.triangulate_face(fi) {
             if tri[0] != tri[1] && tri[1] != tri[2] && tri[2] != tri[0] {
                 tris.push((tri, f.mat_id, f.tags.clone()));
@@ -3377,7 +3385,7 @@ fn decimate_to_goal(
     let mut alive_tri = vec![true; tris.len()];
     let mut alive_vert = vec![true; verts.len()];
 
-    for (ti, (t, _, _)) in tris.iter().enumerate() {
+    for (ti, (t, _, _)) in crate::cancel::watch(tris.iter().enumerate()) {
         let p0 = verts[t[0]];
         let p1 = verts[t[1]];
         let p2 = verts[t[2]];
@@ -3505,7 +3513,7 @@ fn decimate_to_goal(
     let mut seen_edges: HashSet<(usize, usize)> = HashSet::with_capacity(tris.len() * 2);
     let mut heap: BinaryHeap<EdgeItem> = BinaryHeap::with_capacity(tris.len() * 2);
 
-    for (t, _, _) in &tris {
+    for (t, _, _) in crate::cancel::watch(&tris) {
         for &(a, b) in &[(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let e = if a < b { (a, b) } else { (b, a) };
             if seen_edges.insert(e) {
@@ -3527,6 +3535,7 @@ fn decimate_to_goal(
     let mut nbrs_v: Vec<usize> = Vec::with_capacity(16);
 
     while live_count > goal {
+        crate::cancel::check();
         let Some(item) = heap.pop() else { break };
         let (u, v) = (item.u, item.v);
         if !alive_vert[u]
@@ -3687,7 +3696,7 @@ fn decimate_to_goal(
     out.pivot = mesh.pivot;
     out.render_meta = mesh.render_meta.clone();
     let mut remap: Vec<Option<usize>> = vec![None; verts.len()];
-    for (ti, (t, mat_id, tags)) in tris.into_iter().enumerate() {
+    for (ti, (t, mat_id, tags)) in crate::cancel::watch(tris.into_iter().enumerate()) {
         if !alive_tri[ti] {
             continue;
         }
@@ -3830,7 +3839,7 @@ pub fn op_vcolor(mesh: &PolyMesh, params: &VColorParams) -> Result<PolyMesh, Str
         None
     };
 
-    for (fi, &is_sel) in selected.iter().enumerate() {
+    for (fi, &is_sel) in crate::cancel::watch(selected.iter().enumerate()) {
         if !is_sel {
             continue;
         }
