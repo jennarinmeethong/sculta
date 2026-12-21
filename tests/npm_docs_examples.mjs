@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -36,7 +36,8 @@ try {
       shell: process.platform === "win32",
     }).trim()
   );
-  execFileSync("tar", ["-xzf", tarball, "-C", tmp]);
+  // Unpack by relative path: GNU tar (Git Bash) reads "C:\\..." as a remote host.
+  execFileSync("tar", ["-xzf", relative(tmp, tarball).replaceAll("\\", "/")], { cwd: tmp });
   const pkgDir = join(tmp, "package");
 
   // 2. The packed version, the CLI's reported version, and Cargo.toml must agree.

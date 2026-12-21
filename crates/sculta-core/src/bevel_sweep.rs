@@ -194,7 +194,7 @@ impl Tool {
             return Err(unknown);
         }
         let mut wall_area = 0.0;
-        for fi in 0..out.faces.len() {
+        for fi in crate::cancel::watch(0..out.faces.len()) {
             if out.faces[fi].has_tag(BACK_TAG) {
                 // The outer side of the tool met another part of the solid.
                 return Err(unknown);
@@ -226,7 +226,7 @@ impl Surface {
     fn new(mesh: &PolyMesh) -> Option<Self> {
         let mesh = mesh.triangulated();
         let mut half_edges = HashMap::with_capacity(mesh.faces.len() * 3);
-        for (fi, f) in mesh.faces.iter().enumerate() {
+        for (fi, f) in crate::cancel::watch(mesh.faces.iter().enumerate()) {
             for i in 0..3 {
                 if half_edges
                     .insert((f.verts[i], f.verts[(i + 1) % 3]), fi)
@@ -290,7 +290,7 @@ impl Surface {
         }
         let (mut chains, mut rest) = (Vec::new(), Vec::new());
         let mut seen: HashSet<usize> = HashSet::new();
-        for &start in next.keys() {
+        for &start in crate::cancel::watch(next.keys()) {
             if !seen.insert(start) {
                 continue;
             }
@@ -505,7 +505,7 @@ impl Surface {
                 ((p - from).normalized(), (to - p).normalized())
             };
             let mut sections = Vec::with_capacity(m);
-            for (k, &i) in keep.iter().enumerate() {
+            for (k, &i) in crate::cancel::watch(keep.iter().enumerate()) {
                 let (d_in, d_out) = dirs(k);
                 let prev = if i > 0 {
                     chain.verts[i - 1]

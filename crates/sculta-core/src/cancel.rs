@@ -81,7 +81,16 @@ pub fn at_line(line: usize) {
 }
 
 /// Stop here if the running script was cancelled or ran out of time.
+///
+/// Compiled out of WASM builds, which have no clock and no second thread to stop a script.
+#[inline]
 pub fn check() {
+    if cfg!(not(target_arch = "wasm32")) {
+        stop_if_due();
+    }
+}
+
+fn stop_if_due() {
     let reason = CURRENT.with(|c| {
         let state = c.borrow();
         if !state.armed {
@@ -163,7 +172,7 @@ fn sort_ticker() -> impl FnMut() {
 
 /// `items.sort_unstable()` that a stop can interrupt when the list is long.
 pub fn sort_unstable<T: Ord>(items: &mut [T]) {
-    if items.len() < LONG_SORT {
+    if cfg!(target_arch = "wasm32") || items.len() < LONG_SORT {
         return items.sort_unstable();
     }
     let mut tick = sort_ticker();
@@ -176,7 +185,7 @@ pub fn sort_unstable<T: Ord>(items: &mut [T]) {
 
 /// `items.sort_by_key(key)` that a stop can interrupt when the list is long.
 pub fn sort_by_key<T, K: Ord>(items: &mut [T], key: impl Fn(&T) -> K) {
-    if items.len() < LONG_SORT {
+    if cfg!(target_arch = "wasm32") || items.len() < LONG_SORT {
         return items.sort_by_key(key);
     }
     let mut tick = sort_ticker();
@@ -201,6 +210,9 @@ impl Ticker {
     /// Count `work` units, each worth up to a few microseconds.
     #[inline]
     pub fn tick(&mut self, work: usize) {
+        if cfg!(target_arch = "wasm32") {
+            return;
+        }
         self.done += work;
         if self.done >= CHUNK {
             self.done = 0;

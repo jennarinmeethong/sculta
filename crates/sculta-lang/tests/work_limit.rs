@@ -267,3 +267,33 @@ fn a_stop_names_the_running_line() {
         "{err}"
     );
 }
+
+/// The bevel swept along a seam of curved surfaces stops at any point of its work, and the part
+/// it was given stays as it was.
+#[test]
+fn a_swept_bevel_stops_promptly_and_rolls_back() {
+    let part = "m = cyl(0.5,2,96) | cut(cyl(0.3,3,96) | rot(90,0,0))";
+    let fillet = "m = m | bevel(sharp, 0.02, segs=4)";
+    let mut s = scene(0);
+    eval_script(&mut s, Dialect::Pipe, part).unwrap();
+    let before = s.export_scene_glb_bytes(true).unwrap();
+    let mut stops = 0;
+    for limit in [1, 2, 4, 8, 16, 32, 64, 128] {
+        s.max_eval_ms = limit;
+        let start = std::time::Instant::now();
+        let Err(err) = eval_script(&mut s, Dialect::Pipe, fillet) else {
+            break;
+        };
+        let took = start.elapsed();
+        stops += 1;
+        assert!(
+            took.as_millis() < 3000,
+            "limit {limit} stopped after {took:?}"
+        );
+        assert!(
+            s.export_scene_glb_bytes(true).unwrap() == before,
+            "limit {limit} left a trace"
+        );
+    }
+    assert!(stops > 0);
+}

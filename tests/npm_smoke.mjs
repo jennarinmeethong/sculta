@@ -25,6 +25,32 @@ function sceneNodeNames(path) {
   return doc.scenes[doc.scene].nodes.map((index) => doc.nodes[index].name).sort();
 }
 
+/**
+ * A program at a path that can be spawned without a shell and runs `js` in Node. Windows cannot
+ * run a "#!" script, so there a small launcher is built with the C# compiler Windows ships.
+ */
+function standInProgram(dir, name, js) {
+  const script = join(dir, `${name}.cjs`);
+  writeFileSync(script, `#!/usr/bin/env node\n${js}`, { mode: 0o755 });
+  if (process.platform !== "win32") return script;
+  const source = join(dir, `${name}.cs`);
+  const exe = join(dir, `${name}.exe`);
+  // Pass the arguments on exactly as received: everything after the program's own name.
+  writeFileSync(source, `using System; using System.Diagnostics;
+class P { static int Main() {
+  string c = Environment.CommandLine;
+  int end = c[0] == '"' ? c.IndexOf('"', 1) + 1 : c.IndexOf(' ');
+  string rest = end < 0 || end >= c.Length ? "" : c.Substring(end);
+  var i = new ProcessStartInfo(@"${process.execPath}", "\\"" + @"${script}" + "\\"" + rest);
+  i.UseShellExecute = false;
+  using (var p = Process.Start(i)) { p.WaitForExit(); return p.ExitCode; }
+} }
+`);
+  const csc = join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+  execFileSync(csc, ["/nologo", "/codepage:65001", `/out:${exe}`, source]);
+  return exe;
+}
+
 try {
   await import("./wasm_loader_retry.mjs");
 
@@ -1101,8 +1127,9 @@ section(flange, 0.0)
   const outsideDir = join(tmp, "outside");
   mkdirSync(rootDir, { recursive: true });
   mkdirSync(outsideDir, { recursive: true });
-  symlinkSync(outsideDir, join(rootDir, "link"));
-  symlinkSync(join(outsideDir, "dangling-target.stl"), join(rootDir, "dangling.stl"));
+  // Windows needs no privilege for junctions (the type is ignored elsewhere).
+  symlinkSync(outsideDir, join(rootDir, "link"), "junction");
+  symlinkSync(join(outsideDir, "dangling-target.stl"), join(rootDir, "dangling.stl"), "junction");
   const rootReqs = [
     { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "eval", arguments: { code: "r = box(1,1,1)", out: [join(rootDir, "in.stl"), join(outsideDir, "out.stl")] } } },
     { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "export", arguments: { path: join(rootDir, "link", "via-link.stl") } } },
@@ -1140,14 +1167,20 @@ section(flange, 0.0)
   // root/deep/../../newdir is root/x/newdir on disk, not tmp/newdir as read on paper.
   // A stand-in Blender writes the file named in save_as_mainfile.
   mkdirSync(join(rootDir, "x", "y", "z"), { recursive: true });
-  symlinkSync(join(rootDir, "x", "y", "z"), join(rootDir, "deep"));
-  const fakeBlender = join(tmp, "fake-blender.cjs");
-  writeFileSync(
-    fakeBlender,
-    "#!/usr/bin/env node\nconst m = process.argv.at(-1).match(/save_as_mainfile\\(filepath=(\".*\")\\)/);\nrequire(\"fs\").writeFileSync(JSON.parse(m[1]), \"BLEND\");\n",
-    { mode: 0o755 }
+  symlinkSync(join(rootDir, "x", "y", "z"), join(rootDir, "deep"), "junction");
+  const fakeBlender = standInProgram(
+    tmp,
+    "fake-blender",
+    "const m = process.argv.at(-1).match(/save_as_mainfile\\(filepath=(\".*\")\\)/);\nrequire(\"fs\").writeFileSync(JSON.parse(m[1]), \"BLEND\");\n"
   );
-  const fakeBrokenBlender = join(__dirname, "fixtures", "blender-python-error.sh");
+  // The Windows version of the shell fixture: exit 0 unless --python-exit-code came first.
+  const fakeBrokenBlender = process.platform === "win32"
+    ? standInProgram(
+        tmp,
+        "broken-blender",
+        "const a = process.argv, c = a.indexOf('--python-exit-code'), e = a.indexOf('--python-expr');\nif (e < 0) process.exit(2);\nconsole.error('Simulated Blender Python exception');\nprocess.exit(c >= 0 && c < e ? Number(a[c + 1]) : 0);\n"
+      )
+    : join(__dirname, "fixtures", "blender-python-error.sh");
   const failedBlend = join(rootDir, "failed.blend");
   const failedBlendRun = spawnSync(process.execPath, [join(ROOT, "bin", "sculta.mjs"), "eval", "--json", "--out", failedBlend], {
     input: "p = box(1,1,1)\n",
@@ -1162,19 +1195,31 @@ section(flange, 0.0)
     { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "export", arguments: { path: rootDir + "/deep/../../newdir/b.blend" } } },
     // root/link/.. is tmp on disk, though it reads as root on paper.
     { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "export", arguments: { path: rootDir + "/link/../escape.stl" } } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "export", arguments: { path: join(rootDir, "newdir", "plain.blend") } } },
   ];
   const blendRun = spawnSync(process.execPath, [join(ROOT, "bin", "sculta-mcp.mjs"), "--root", rootDir], {
     input: blendReqs.map((r) => JSON.stringify(r)).join("\n") + "\n",
     env: { ...process.env, BLENDER_BIN: fakeBlender },
     encoding: "utf-8",
   });
-  const [, blendResp, escapeResp] = blendRun.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  const [, blendResp, escapeResp, plainResp] = blendRun.stdout.trim().split("\n").map((l) => JSON.parse(l));
   const blendText = blendResp.result.content[0].text;
+  assert.ok(existsSync(join(rootDir, "newdir", "plain.blend")), plainResp.result.content[0].text);
   const escapeText = escapeResp.result.content[0].text;
-  assert.ok(escapeText.includes("outside the allowed --root"), escapeText);
+  if (process.platform === "win32") {
+    // Windows drops "link/.." on paper before it opens a file, so this one stays in the root and
+    // root/deep/../../newdir is the one that would leave it.
+    assert.equal(escapeResp.result.isError, false, escapeText);
+    assert.ok(existsSync(join(rootDir, "escape.stl")), escapeText);
+    assert.ok(blendText.includes("outside the allowed --root"), blendText);
+  } else {
+    assert.ok(escapeText.includes("outside the allowed --root"), escapeText);
+  }
   assert.equal(existsSync(join(tmp, "escape.stl")), false, escapeText);
   assert.equal(existsSync(join(tmp, "newdir")), false, `.blend export left the root: ${blendText}`);
-  assert.ok(existsSync(join(rootDir, "x", "newdir", "b.blend")), blendText);
+  if (process.platform !== "win32") {
+    assert.ok(existsSync(join(rootDir, "x", "newdir", "b.blend")), blendText);
+  }
   // Started from a folder outside the root, as an MCP client does, a relative path lands in the
   // root (the same as native); the journal stays where --log asked for it.
   const relReqs = [
