@@ -10,7 +10,7 @@ Pure frontier-LLM guesswork fails predictably on 3D printing workflows for two s
 1. **Text tokens cannot compute continuous 3D geometry or print physics.** Without a deterministic geometry kernel, an LLM estimating overhang angles, inward thin walls (`< 0.84 mm`), Z-slice floating islands, center-of-mass tipping stability, multi-part clearances, or valid Deflate `.3mf` ZIP binaries is performing mental simulation over coordinates—a task where even top reasoning models exhibit Turn-1 geometric errors, silent non-manifold corruptions, and `3×–5×` multi-turn repair token blowups.
 2. **Parametric LLM memory cannot reliably recall 22+ printer ecosystems' exact ports, auth gates, sensor feeds, fault hex codes, and undocumented boundaries.** Guessing whether a printer exposes an open local REST API (PrusaLink `80/tcp`), requires LAN-Only + Developer Mode MQTTS/FTPS (`8883/tcp` / `990/tcp`), uses SDCP WebSockets (`3030/tcp`), or is strictly enterprise-gated (`closed_or_usb_only` / `unavailable`) induces subtle, hard-to-debug integration failures.
 
-Combining **`Sculta-Pipe` (`1179` `o200k_base` MCP tokens)** + **opt-in `sculta-print` (`393` `o200k_base` MCP tokens, `~4.2-5.2 MB` static binary)** + **a `1.7188 MiB` offline SQLite FTS5/TF-IDF RAG index (`448` chunks, `354` unique primary-source URLs)** resolves both failure modes locally in milliseconds:
+Combining **`Sculta-Pipe` (`1343` `o200k_base` MCP tokens)** + **opt-in `sculta-print` (`512` `o200k_base` MCP tokens, `~9 MB` Windows binary)** + **a `1.7188 MiB` offline SQLite FTS5/TF-IDF RAG index (`448` chunks, `354` unique primary-source URLs)** resolves both failure modes locally in milliseconds:
 - **Deterministic pre-print DFM + orientation + `.3mf`/`.step` export** runs in **`7.01–32.16 ms` (`p50`)** on standard CAD parts (`56.82–101.62 ms` for DFM/export on an `8,192`-face subdivided torus), with **`0` extra bytes** on core `sculta` / `sculta-mcp` / `wasm/sculta.wasm`.
 - **Hybrid BM25+TF-IDF RAG retrieval** across 130 primary-source-verified records and the `Shpigford/nurb` inspection report achieves **`18/18` (`100%`) rank-1 hits** at **`p50 = 1.925 ms` / `p95 = 3.071 ms`** (`top_k=5`), compressing **`75,841` `o200k_base` corpus+report tokens** down to **`1,055.72` retrieved chunk-text tokens (`71.84×` reduction at `k=5`; `109.48×` at `k=3`)**.
 
@@ -32,10 +32,10 @@ Every claim in this document is explicitly attributed to one of three evidence t
 
 | Artifact | Path | Exact Size | Notes / Isolation Status |
 |---|---|---:|---|
-| Core CLI binary | `target/release/sculta` | `4,275,680 B` Linux / `4,843,008 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
-| Core MCP binary | `target/release/sculta-mcp` | `4,319,472 B` Linux / `4,942,848 B` Windows | **4 tools**, `1179` `o200k_base` tokens (`< 1200` cap) |
-| Core WASM bundle | `wasm/sculta.wasm` | `1,741,179 B` (`1,700.37 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
-| Opt-in Print binary | `target/release/sculta-print` | `4,176,976 B` Linux (not re-measured) / `5,234,176 B` Windows | Standalone CLI + opt-in `--mcp` (`393` `o200k_base` tokens) |
+| Core CLI binary | `target/release/sculta` | `7,489,136 B` Linux / `8,696,320 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
+| Core MCP binary | `target/release/sculta-mcp` | `7,304,400 B` Linux / `8,485,888 B` Windows | **4 tools**, `1343` `o200k_base` tokens (`< 1400` cap) |
+| Core WASM bundle | `wasm/sculta.wasm` | `3,041,778 B` (`2,970.49 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
+| Opt-in Print binary | `target/release/sculta-print` | `9,028,608 B` Windows (Linux not re-measured) | Standalone CLI + opt-in `--mcp` (`512` `o200k_base` tokens) |
 | RAG SQLite Index | `research/rag/sculta_print_kb.sqlite` | `1,802,240 B` (`1.7188 MiB`) | `448` chunks, FTS5 + IDF vocab, read-only queryable |
 | Raw Corpora + Report | `research/corpus/*.jsonl` + `nurb_inspection.md` | `290,664 B` (`269,586 B` JSONL) | `130` verified records + `1` report (`75,841` `o200k_base` tok) |
 
@@ -70,23 +70,25 @@ Instead of relying on frontier-model parametric weights (which conflate firmware
 
 #### 2A. Live Deterministic CLI & MCP Latency (`Tier A` — `bench_efficiency.py --json`)
 
+Sizes and token counts were measured after the merge of upstream v0.5.1. Latencies are from before it and were not re-measured.
+
 | Workload (`tests/e2e/fixtures/`) | Operation | Printer | Runs | `p50` (ms) | `p95` (ms) | Deterministic Output |
 |---|---|---|---:|---:|---:|---|
-| `box_meters.sculta` (`6` faces) | `check --heatmap` | `bambu_x1c` | 15 | `7.519` | `8.954` | `rc=0`, `9/9` pass, `24.0 cm³`, HM `14,855 B` |
-| `upside_down_t.sculta` (`28` faces) | `check --heatmap` | `bambu_x1c` | 15 | `7.732` | `8.173` | `rc=3`, `bridges` fail, `38.88 cm³`, HM `16,232 B` |
+| `box_meters.sculta` (`6` faces) | `check --heatmap` | `bambu_x1c` | 15 | `7.519` | `8.954` | `rc=0`, `9/9` pass, `24.0 cm³`, HM `18,623 B` |
+| `upside_down_t.sculta` (`28` faces) | `check --heatmap` | `bambu_x1c` | 15 | `7.732` | `8.173` | `rc=3`, `bridges` fail, `38.88 cm³`, HM `24,963 B` |
 | `upside_down_t.sculta` | `orient` | `bambu_x1c` | 15 | `7.010` | `7.963` | `rc=0`, `10` cands, `rotated=true`, `9/9` pass |
-| `upside_down_t.sculta` | `export --orient .3mf` | `bambu_x1c` | 15 | `8.925` | `10.734` | `8,496 B` (Deflate ZIP, `8` entries) |
+| `upside_down_t.sculta` | `export --orient .3mf` | `bambu_x1c` | 15 | `8.925` | `10.734` | `9,389 B` (Deflate ZIP, `8` entries) |
 | `upside_down_t.sculta` | `export --orient .step` | `bambu_x1c` | 15 | `7.482` | `8.866` | `17,982 B` (`SI_UNIT(.MILLI.,.METRE.)`) |
-| `functional_bracket.sculta` (`734` faces) | `check --heatmap` | `bambu_x1c` | 15 | `27.770` | `35.217` | `rc=3`, `overhangs`+`wall_thickness` fail, HM `21,514 B` |
-| `multi_color_ams.sculta` (`60` faces) | `check --heatmap` | `bambu_x1c` | 15 | `9.279` | `10.115` | `rc=0`, `ams_swaps=2`, `purge=1.116 g`, HM `20,387 B` |
-| `multi_color_enclosure.sculta` (`106` faces) | `check --heatmap` | `bambu_p1s` | 15 | `10.649` | `15.103` | `rc=0`, `ams_swaps=26`, `purge=14.508 g`, HM `19,991 B` |
+| `functional_bracket.sculta` (`734` faces) | `check --heatmap` | `bambu_x1c` | 15 | `27.770` | `35.217` | `rc=3`, `overhangs`+`wall_thickness` fail, HM `25,063 B` |
+| `multi_color_ams.sculta` (`60` faces) | `check --heatmap` | `bambu_x1c` | 15 | `9.279` | `10.115` | `rc=0`, `ams_swaps=2`, `purge=1.116 g`, HM `23,565 B` |
+| `multi_color_enclosure.sculta` (`106` faces) | `check --heatmap` | `bambu_p1s` | 15 | `10.649` | `15.103` | `rc=0`, `ams_swaps=26`, `purge=14.508 g`, HM `24,266 B` |
 | `multi_color_enclosure.sculta` | `orient` | `bambu_p1s` | 15 | `28.401` | `31.662` | `rc=0`, `19` cands, `rotated=false`, `printable=true` |
-| `multi_color_enclosure.sculta` | `export --orient .3mf` | `bambu_p1s` | 15 | `32.163` | `39.767` | `2` parts, `9,968 B` (`2.157×` file Deflate, `8` entries) |
-| `multi_color_enclosure.sculta` | `export --orient .step` | `bambu_p1s` | 15 | `28.648` | `82.668` | `2` parts, `94,689 B` |
-| `high_poly.sculta` (`8,192` faces) | `check --heatmap` | `bambu_x1c` | 5 | `101.622` | `158.350` | `rc=3`, `overhangs` fail, `55.64 cm³`, HM `159,967 B` |
+| `multi_color_enclosure.sculta` | `export --orient .3mf` | `bambu_p1s` | 15 | `32.163` | `39.767` | `2` parts, `11,037 B` (`2.063×` file Deflate, `8` entries) |
+| `multi_color_enclosure.sculta` | `export --orient .step` | `bambu_p1s` | 15 | `28.648` | `82.668` | `2` parts, `94,693 B` |
+| `high_poly.sculta` (`8,192` faces) | `check --heatmap` | `bambu_x1c` | 5 | `101.622` | `158.350` | `rc=3`, `overhangs` fail, `55.64 cm³`, HM `174,840 B` |
 | `high_poly.sculta` (`8,192` faces) | `orient` | `bambu_x1c` | 5 | `868.282` | `940.500` | `rc=0`, `24` cands, `rotated=false` |
-| `high_poly.sculta` (`8,192` faces) | `export .3mf` | `bambu_x1c` | 5 | `56.823` | `57.585` | `196,125 B` (`5.777×` file / `5.806×` payload Deflate) |
-| `high_poly.sculta` (`8,192` faces) | `export .step` | `bambu_x1c` | 5 | `41.521` | `43.046` | `7,742,733 B` |
+| `high_poly.sculta` (`8,192` faces) | `export .3mf` | `bambu_x1c` | 5 | `56.823` | `57.585` | `198,695 B` (`5.720×` file / `5.749×` payload Deflate) |
+| `high_poly.sculta` (`8,192` faces) | `export .step` | `bambu_x1c` | 5 | `41.521` | `43.046` | `7,742,740 B` |
 
 - **MCP Handshake & Tool-Call Latency (`Tier A`):** `sculta-mcp` handshake (`initialize` + `notifications/initialized` + `tools/list`) took **`6.521 ms`**; `sculta-print --mcp` handshake took **`5.564 ms`**; live `upside_down_t.sculta` tool calls executed in **`7.764 ms`** (`print_check`), **`3.094 ms`** (`print_prep`), **`4.914 ms`** (`print_export`), and **`0.261 ms`** (`print_profiles`).
 - **RAG Query Latency (`Tier A`, 54 timed runs per `top_k`):** **`p50 = 1.670 ms` / `p95 = 3.041 ms`** (`k=3`), **`p50 = 1.925 ms` / `p95 = 3.071 ms`** (`k=5`), **`p50 = 2.210 ms` / `p95 = 4.061 ms`** (`k=10`); cold-open (`conn=None`) samples measured **`1.657–2.607 ms`**.
@@ -102,15 +104,15 @@ Instead of relying on frontier-model parametric weights (which conflate firmware
 
 #### 3A. Exact `o200k_base` MCP Schema & Tool-Call Token Budgets (`Tier A`)
 - **Tool Schema Discovery (`tools/list` compact JSON):**
-  - Core `sculta-mcp` (`eval`, `inspect`, `tx`, `export`): **`1179` `o200k_base` tokens** (`3,695 B` compact JSON; `1,514` tokens pretty-printed).
-  - Opt-in `sculta-print --mcp` (`print_check`, `print_prep`, `print_export`, `print_profiles`): **`393` `o200k_base` tokens** (`1,470 B` compact JSON; `2,672 B` pretty-printed).
-  - Combined (`sculta-mcp` + `sculta-print --mcp`): **`1,572` `o200k_base` tokens** (`0` added to core `sculta-mcp` when print is not loaded)—compared with `nurb`'s multi-tool suite + `MCP_MAX_CHARS = 149,000` envelope and injected `doctrine.md` (`nurb_inspection.md:39-41`).
+  - Core `sculta-mcp` (`eval`, `inspect`, `tx`, `export`): **`1343` `o200k_base` tokens** (`4,182 B` compact JSON; `1,737` tokens pretty-printed).
+  - Opt-in `sculta-print --mcp` (`print_check`, `print_prep`, `print_export`, `print_profiles`): **`512` `o200k_base` tokens** (`1,921 B` compact JSON; `898` tokens pretty-printed).
+  - Combined (`sculta-mcp` + `sculta-print --mcp`): **`1,855` `o200k_base` tokens** (`0` added to core `sculta-mcp` when print is not loaded)—compared with `nurb`'s multi-tool suite + `MCP_MAX_CHARS = 149,000` envelope and injected `doctrine.md` (`nurb_inspection.md:39-41`).
 - **Live `sculta-print --mcp` Response Payloads (`upside_down_t.sculta`):**
-  - `print_check`: `735` `o200k_base` tokens (`2,033 B`) — flags `bridges` fail in one call.
-  - `print_prep`: `2,524` `o200k_base` tokens (`7,388 B`) — includes top-5 candidates + post-orient audit.
-  - `print_export`: `233` `o200k_base` tokens (`563 B`) — confirms `8,496 B` Deflate `.3mf` written.
-  - `print_profiles`: `10,203` `o200k_base` tokens (`30,357 B`, unfiltered all 18 printers / 9 materials / 6 inserts — only called once or filtered by `--tech`).
-- **4-View Composite Heatmap Savings (`Tier B` + `Tier A`):** Rendering all 4 orthographic/isometric severity views into one `512×512` 2×2 composite PNG (`14,855–159,967 B`, `3.92 ms` pure-Rust renderer per `docs/AUTORESEARCH_HILLCLIMB.md:29`) cuts VLM image-token cost **`4×`** vs. 4 separate view images (`nurb_inspection.md:80`).
+  - `print_check`: `624` `o200k_base` tokens (`1,771 B`) — flags `bridges` fail in one call.
+  - `print_prep`: `1,322` `o200k_base` tokens (`3,583 B`) — includes top-5 candidates + post-orient audit.
+  - `print_export`: `222` `o200k_base` tokens (`584 B`) — confirms `9,389 B` Deflate `.3mf` written.
+  - `print_profiles`: `1,664` `o200k_base` tokens (`4,257 B`, unfiltered: 20 printers / 9 materials / 6 inserts).
+- **4-View Composite Heatmap Savings (`Tier B` + `Tier A`):** Rendering all 4 orthographic/isometric severity views into one `512×512` 2×2 composite PNG (`18,623–174,840 B`, `3.92 ms` pure-Rust renderer per `docs/AUTORESEARCH_HILLCLIMB.md:29`) cuts VLM image-token cost **`4×`** vs. 4 separate view images (`nurb_inspection.md:80`).
 
 #### 3B. Exact RAG Token Compression Across `k ∈ {3, 5, 10}` (`Tier A`)
 Full raw corpus + report size: **`75,841` `o200k_base` tokens** (`290,664 B`: `software.jsonl` `22,691` + `manufacturers.jsonl` `30,931` + `papers.jsonl` `15,824` + `nurb_inspection.md` `6,395`). Total DB `chunks.text` across `448` chunks: **`76,842` `o200k_base` tokens** (`36,145` lexical words; `87,383` `embedding_ready_text` tokens).
@@ -127,7 +129,7 @@ Full raw corpus + report size: **`75,841` `o200k_base` tokens** (`290,664 B`: `s
   - `docs/EXTENDED_BENCHMARK_REPORT.md:45-47,74`: `Sculta-Pipe` (`low`/`medium` reasoning) cost **`$0.132–$0.202`** (`100%` Pass@3) vs. `$1.285` (`bpy` `high` reasoning, `83.3%` Pass@3 — **`6.4×–9.7×` cheaper**).
   - `research/reports/nurb_inspection.md:104-115`: `claude-fable-5` burned **`3,204` (`$0.95`)–`9,028` (`$1.92`) tokens** on `bit_block` and **`8,667` (`$1.47`)–`36,715` (`$4.84`) tokens** on `bundle_holder` (`gpt-5.6-sol` reached `593,633` cumulative context tokens on `bundle_holder`).
 - **Why Local Deterministic Offload Eliminates Guesswork Token Burn (`Tier C` — Analytical Estimate):**
-  - *Raw Mesh / B-Rep Context Prohibition:* Feeding `high_poly.sculta`'s `1,132,949 B` uncompressed `.3mf` XML or `7,742,733 B` `.step` text directly into an LLM (`~4 bytes/token` conservative text density → **`~283k`–`1.94M` tokens**) exceeds or saturates frontier context windows just to inspect one `8,192`-face mesh. `sculta-print` audits that mesh locally in `101.62 ms` and returns a **`~735`-token** structured JSON verdict + optional `160.0 KB` 4-view PNG (`~385×–2,600×` smaller than raw geometry serialization).
+  - *Raw Mesh / B-Rep Context Prohibition:* Feeding `high_poly.sculta`'s `1,132,949 B` uncompressed `.3mf` XML or `7,742,740 B` `.step` text directly into an LLM (`~4 bytes/token` conservative text density → **`~283k`–`1.94M` tokens**) exceeds or saturates frontier context windows just to inspect one `8,192`-face mesh. `sculta-print` audits that mesh locally in `101.62 ms` and returns a **`~735`-token** structured JSON verdict + optional `160.0 KB` 4-view PNG (`~385×–2,600×` smaller than raw geometry serialization).
   - *Hardware/Protocol Context Compression:* Injecting the full `75,841`-token corpus on every session vs. `1,055.72` retrieved tokens at `k=5` saves `~74,785` prompt tokens per turn (**`71.84×` reduction**). Over a 3-turn debug session where ungrounded guesswork triggers even 1 wrong port/fault retry (observed `3×–5×` repair blowup in `PHASE1_BASELINE_REPORT.md:43`), deterministic RAG + DFM avoids extra reasoning/repair turns while adding `$0.00` local CPU compute (`2.16 MB` peak RSS for `sculta` vs. `223 MB` Blender 5.3 per `VERIFICATION_REPORT.md:38`).
 
 ---
@@ -137,7 +139,7 @@ Full raw corpus + report size: **`75,841` `o200k_base` tokens** (`290,664 B`: `s
 | Verification Dimension | Ungrounded LLM Guesswork | `Sculta` + `sculta-print` + RAG KB |
 |---|---|---|
 | **Topological Gate** | Cannot verify closed 2-manifoldness from script text; Blender `bpy` silently exited `0` on `5` `NM>0` corruptions (`PHASE1_BASELINE_REPORT.md:32`). | `WT=ok NM=0 B=0` checked first; `strict: true` auto-rolls back invalid booleans; `500`-op strict fuzz = `100%` watertight (`VERIFICATION_REPORT.md:52`). |
-| **DFM & Print Physics** | Heuristic/visual guessing of overhangs, wall thickness, islands, and tipping. | 9 deterministic checks (`profiles.rs` 18 printers / 9 materials / 6 inserts): BVH `±12°` cone-ray wall thickness, Z-slice + vertex-minima floating islands, bridge span vs. unsupported ceiling, 2D convex-hull CoM stability, `spatial::clearance`, AMS swap/purge estimation. |
+| **DFM & Print Physics** | Heuristic/visual guessing of overhangs, wall thickness, islands, and tipping. | 9 deterministic checks (`profiles.rs` 20 printers / 9 materials / 6 inserts): BVH `±12°` cone-ray wall thickness, Z-slice + vertex-minima floating islands, bridge span vs. unsupported ceiling, 2D convex-hull CoM stability, `spatial::clearance`, AMS swap/purge estimation. |
 | **Unit & Slicer Packaging** | Common `m` vs `mm` 1000× scaling errors; LLMs cannot synthesize valid binary Deflate ZIPs. | Explicit `--unit m\|mm\|auto` (`scale_to_mm=1000.0`), pure-Rust RFC-1951 Deflate `.3mf` (`unit="millimeter"`, `<basematerials>`, `<m:colorgroup>`, all 8 slicer-native entries, **`1.666×–5.777×`** file-level compression), and AP214 `.step` (`SI_UNIT(.MILLI.,.METRE.)`). |
 | **Printer API & Fault Provenance** | Vulnerable to hallucinated endpoints, outdated firmware auth assumptions, or invented fault codes. | Draft 2020-12 schema-validated JSONL (`130/130` `source_verified == true`, `354` unique primary URLs), explicit `not_publicly_documented` / `closed_or_usb_only` / `unavailable` markers, enforced offline by `validate_kb.py` (5/5 stages). |
 
@@ -150,7 +152,7 @@ Per `contribute/sculta-print.md` and `research/reports/nurb_inspection.md:146-15
 | External System Category | Representative Systems (from `software.jsonl` & `nurb_inspection.md`) | What They Own (Out of Scope for `sculta-print` Tier 1) | What `Sculta + sculta-print + RAG` Owns | Exact Handoff Contract |
 |---|---|---|---|---|
 | **Full G-Code / MSLA Slicers** | `OrcaSlicer`, `PrusaSlicer`, `Bambu Studio`, `Cura` / `CuraEngine`, `CHITUBOX`, `Lychee Slicer` | Toolpath planning, Arachne variable line width, organic/tree supports, infill patterns, scarf seams, pressure advance, cooling fan curves, volumetric flow limits, `.gcode`/`.bgcode`/`.ctb`/`.goo` binary generation. | Pre-slicer DFM audit, auto-orientation, unit scaling (`m → mm`), AMS/MMU swap estimation, and slicer-ready multi-material packaging. | Deflate `.3mf` (`unit="millimeter"` + `Metadata/{model_settings.config, project_settings.config, plate_1.json, Slic3r_PE_model.config, plate_1.png}`) or `.step`; optional Tier 3 `slicer-cli` subprocess bridge (`contribute/sculta-print.md:132`). |
-| **Interactive GUI CAD & Heavy B-Rep Daemons** | `OpenSCAD`, `CadQuery`, `build123d`, `Zoo/KCL`, `Shpigford/nurb` Desktop (and conceptual desktop GUIs like Fusion 360 / Blender / Shapr3D) | Interactive 3D viewports, constraint sketching, NURBS/BREP filleting/drafting UI, persistent workspace SQLite projects, `~45 s` OCCT C++ runtime or `~953 MB` GUI studio suites. | `1.7–4.7 MB` stateless headless polyhedral modeling (`Sculta-Pipe`), sub-40 ms DFM/orient/export, and `1153 + 393` `o200k_base` MCP tools. | `.sculta` scripts, `.step` (faceted AP214), `.stl`, `.obj`, `.glb`, `.3mf`, plus 4-view diagnostic `.png` heatmaps. |
+| **Interactive GUI CAD & Heavy B-Rep Daemons** | `OpenSCAD`, `CadQuery`, `build123d`, `Zoo/KCL`, `Shpigford/nurb` Desktop (and conceptual desktop GUIs like Fusion 360 / Blender / Shapr3D) | Interactive 3D viewports, constraint sketching, NURBS/BREP filleting/drafting UI, persistent workspace SQLite projects, `~45 s` OCCT C++ runtime or `~953 MB` GUI studio suites. | `~7–9 MB` stateless headless polyhedral modeling (`Sculta-Pipe`), sub-40 ms DFM/orient/export, and `1343 + 512` `o200k_base` MCP tools. | `.sculta` scripts, `.step` (faceted AP214), `.stl`, `.obj`, `.glb`, `.3mf`, plus 4-view diagnostic `.png` heatmaps. |
 | **Printer Firmware** | `Klipper`, `Marlin`, `RepRapFirmware`, `Prusa-Firmware-Buddy` | Real-time MCU step/dir timing, kinematics (CoreXY/Delta/bedslinger), PID thermal runaway loops, `ADXL345` input shaping, CAN-FD toolboard comms, sensor interrupt handling. | Static hardware envelope & thermal/nozzle constraints (`profiles.rs`), plus RAG-indexed firmware capabilities and fault-code diagnostics. | G-code emitted by the user's slicer (never generated or streamed directly by Tier 1 `sculta-print`). |
 | **Host, Fleet & Spool Daemons** | `OctoPrint`, `Moonraker`, `Mainsail`, `Fluidd`, `PrusaLink`, `Spoolman` | Long-running HTTP/WebSocket job queues, webcam RTSP/MJPEG streams, live temperature graphs, filament spool weight tracking, emergency cancel/pause control. | Exact primary-source protocol, port, auth mode, sensor telemetry, and fault-code lookup via `query_rag.py` (offline `1.7188 MiB` SQLite DB). | Verified local/cloud endpoint specs (`Moonraker` `7125/tcp`, `PrusaLink` `80/tcp`, `SDCP` `3030/tcp`, `Bambu` `8883/990`, or `closed_or_usb_only`); optional Tier 3 `net-lan` feature (`contribute/sculta-print.md:133`). |
 

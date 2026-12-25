@@ -294,9 +294,9 @@ def t4_04() -> None:
     core_mcp = d1["mcp"]["core_sculta_mcp"]
     print_mcp = d1["mcp"]["opt_in_sculta_print_mcp"]
     assert core_mcp["tools"] == ["eval", "inspect", "tx", "export"]
-    assert 0 < core_mcp["tools_compact_o200k_tokens"] < 1200
+    assert 0 < core_mcp["tools_compact_o200k_tokens"] < 1400
     assert print_mcp["tools"] == ["print_check", "print_prep", "print_export", "print_profiles"]
-    assert 0 < print_mcp["tools_compact_o200k_tokens"] < 450
+    assert 0 < print_mcp["tools_compact_o200k_tokens"] < 550
     assert len(d1["cli_benchmarks"]["benchmarks"]) >= 15
 
     for k in ("3", "5", "10"):
@@ -317,14 +317,14 @@ def t4_05() -> None:
         core_tools = core_mcp.tools_list()
     assert [t["name"] for t in core_tools] == ["eval", "inspect", "tx", "export"]
     core_tokens = h.count_o200k_tokens(core_tools)
-    assert 0 < core_tokens < 1200, f"Core sculta-mcp tokens {core_tokens} out of (0, 1200)"
+    assert 0 < core_tokens < 1400, f"Core sculta-mcp tokens {core_tokens} out of (0, 1400)"
 
     with h.McpClient([str(h.require_sculta_print()), "--mcp"]) as print_mcp:
         print_mcp.initialize()
         print_tools = print_mcp.tools_list()
     assert [t["name"] for t in print_tools] == ["print_check", "print_prep", "print_export", "print_profiles"]
     print_tokens = h.count_o200k_tokens(print_tools)
-    assert 0 < print_tokens < 450, f"sculta-print --mcp tokens {print_tokens} out of (0, 450)"
+    assert 0 < print_tokens < 550, f"sculta-print --mcp tokens {print_tokens} out of (0, 550)"
 
     sculta_sz = h.find_sculta_bin().stat().st_size
     mcp_sz = h.find_sculta_mcp_bin().stat().st_size
