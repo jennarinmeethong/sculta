@@ -5,7 +5,7 @@
 
 use sculta_core::math::Vec3;
 use sculta_core::primitives::make_box;
-use sculta_core::{MeshInvariants, PolyMesh, RepairOptions, Scene};
+use sculta_core::{MeshInvariants, PolyMesh, Scene, WeldRepairOptions};
 
 /// Watertight box whose top face is replaced by a duplicate quad offset by 1e-9:
 /// 8 boundary edges (4 original ring + 4 duplicate), every coincident pair well
@@ -46,7 +46,7 @@ fn bounded_repair_heals_a_weldable_seam_crack() {
     );
     assert!(!before.watertight);
 
-    let report = scene.bounded_repair(&RepairOptions { max_iterations: 8 });
+    let report = scene.bounded_repair(&WeldRepairOptions { max_iterations: 8 });
     assert_eq!(
         report.repaired.len(),
         1,
@@ -67,7 +67,7 @@ fn bounded_repair_leaves_unrepairable_parts_untouched() {
         .set_part("holed", holed_box())
         .expect("insert non-strict");
 
-    let report = scene.bounded_repair(&RepairOptions { max_iterations: 8 });
+    let report = scene.bounded_repair(&WeldRepairOptions { max_iterations: 8 });
     assert!(report.repaired.is_empty(), "a missing face is not weldable");
     assert_eq!(report.failed.len(), 1);
 
@@ -86,7 +86,7 @@ fn bounded_repair_respects_iteration_budget() {
     scene
         .set_part("holed", holed_box())
         .expect("insert non-strict");
-    let report = scene.bounded_repair(&RepairOptions { max_iterations: 0 });
+    let report = scene.bounded_repair(&WeldRepairOptions { max_iterations: 0 });
     assert!(report.repaired.is_empty());
     assert!(report.failed.is_empty());
 
@@ -98,7 +98,7 @@ fn bounded_repair_respects_iteration_budget() {
     scene2.set_part("holed", holed_box()).expect("insert");
     let ok_before = MeshInvariants::compute(scene2.get_part("ok").unwrap());
 
-    let report = scene2.bounded_repair(&RepairOptions { max_iterations: 3 });
+    let report = scene2.bounded_repair(&WeldRepairOptions { max_iterations: 3 });
     assert!(report.repaired.is_empty());
     assert_eq!(report.failed.len(), 1, "only the invalid part is reported");
     assert!(!report.failed.contains_key("ok"));
@@ -125,7 +125,7 @@ fn strict_eval_opt_in_repairs_then_accepts() {
     // Opt-in hook: the same cracked input is repaired first and then accepted.
     let mut scene = Scene::new();
     scene.strict_manifold = true;
-    scene.repair_on_invalid = Some(RepairOptions { max_iterations: 8 });
+    scene.repair_on_invalid = Some(WeldRepairOptions { max_iterations: 8 });
     scene
         .set_part("cracked", cracked_box())
         .expect("repaired under strict mode, then accepted");
@@ -139,7 +139,7 @@ fn repair_note_surfaces_as_warning() {
     // An actual fix must push a warning note (zero tokens when nothing was fixed).
     let mut scene = Scene::new();
     scene.strict_manifold = true;
-    scene.repair_on_invalid = Some(RepairOptions { max_iterations: 8 });
+    scene.repair_on_invalid = Some(WeldRepairOptions { max_iterations: 8 });
     scene.set_part("cracked", cracked_box()).expect("repaired");
     assert!(
         !scene.eval_warnings.is_empty(),
@@ -149,7 +149,7 @@ fn repair_note_surfaces_as_warning() {
     // Clean input under the same opt-in config produces no notes.
     let mut clean = Scene::new();
     clean.strict_manifold = true;
-    clean.repair_on_invalid = Some(RepairOptions { max_iterations: 8 });
+    clean.repair_on_invalid = Some(WeldRepairOptions { max_iterations: 8 });
     clean
         .set_part("box", make_box(1.0, 1.0, 1.0, 3))
         .expect("clean insert");

@@ -153,7 +153,7 @@ fn an_fbx_export_names_the_glb_route() {
             "site {site}: {e}"
         );
     }
-    let e = export_mesh_bytes(&m, "dae").err().unwrap_or_default();
+    let e = export_mesh_bytes(&m, "iges").err().unwrap_or_default();
     assert!(
         e.contains("(supported: .glb") && !e.contains("Blender"),
         "other extensions keep the plain list: {e}"

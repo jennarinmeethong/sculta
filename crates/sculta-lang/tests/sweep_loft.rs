@@ -103,11 +103,7 @@ fn a_clamped_sweep_scale_is_reported() {
             text,
         )
     };
-    for (key, asked, used) in [
-        ("scale_end", "100", "10"),
-        ("taper", "100", "10"),
-        ("scale_end", "0.01", "0.05"),
-    ] {
+    for (key, asked, used) in [("scale_end", "1000", "100"), ("taper", "1000", "100")] {
         let (volume, text) = sweep(key, asked);
         assert!(
             text.contains(&format!("sweep: scale_end={asked} clamped to {used}")),

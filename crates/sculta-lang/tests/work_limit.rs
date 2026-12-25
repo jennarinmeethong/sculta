@@ -216,24 +216,31 @@ fn every_long_operation_stops_promptly_and_rolls_back() {
         eval_script(s, Dialect::Pipe, after).unwrap();
         s.export_scene_glb_bytes(true).unwrap()
     };
-    let fresh = |s: &mut Scene| eval_script(s, Dialect::Pipe, DENSE).map(drop).unwrap();
-    let mut untouched = scene(0);
-    fresh(&mut untouched);
-    let expected = export(&mut untouched);
     for op in LONG_OPS {
+        // `bevel(all)` leaves edges flatter than 2 degrees alone, as all of the finer ball's are.
+        let dense = if op.starts_with("bevel") {
+            DENSE.replace("subdiv=5", "subdiv=4")
+        } else {
+            DENSE.to_string()
+        };
+        let fresh = |s: &mut Scene| eval_script(s, Dialect::Pipe, &dense).map(drop).unwrap();
+        let mut untouched = scene(0);
+        fresh(&mut untouched);
+        let expected = export(&mut untouched);
         let mut s = scene(0);
         fresh(&mut s);
         let revision = s.revision();
         // Long enough to be inside the operation in a release build, not only at its start.
-        s.max_eval_ms = 8;
+        s.max_eval_ms = 3;
         let start = std::time::Instant::now();
         let err = eval_script(&mut s, Dialect::Pipe, &format!("k = 5\nm = m | {op}"))
-            .expect_err("8 ms are not enough");
+            .expect_err("3 ms are not enough");
         let took = start.elapsed();
         assert!(
-            err.starts_with("line 2: script exceeds time limit (max_eval_ms=8, observed="),
+            err.starts_with("line 2: script exceeds time limit (max_eval_ms=3, observed="),
             "{op}: {err}"
         );
+        println!("{op}: stopped after {took:?}");
         assert!(took.as_millis() < 3000, "{op} stopped after {took:?}");
         s.max_eval_ms = 0;
         assert_eq!(s.revision(), revision, "{op}");
@@ -300,4 +307,31 @@ fn a_swept_bevel_stops_promptly_and_rolls_back() {
         );
     }
     assert!(stops > 0);
+}
+
+/// Results reused from the operation cache and operations on a shortcut path count as well: the
+/// limit must not depend on what the session ran before.
+#[test]
+fn cached_and_shortcut_operations_count() {
+    let mut s = scene(0);
+    let src = "a = sphere(1) | cut(box(1,1,3))";
+    eval_script(&mut s, Dialect::Pipe, src).unwrap();
+    let limit_of = |s: &mut Scene, src: &str| {
+        (1..5000).step_by(50).find(|&n| {
+            s.max_work_faces = n;
+            eval_script(s, Dialect::Pipe, src).is_ok()
+        })
+    };
+    let again = limit_of(&mut s, src);
+    assert!(again.is_some_and(|n| n > 1));
+    assert_eq!(again, limit_of(&mut scene(0), src));
+
+    let base = "a = box(1,1,1)";
+    let count = |ops: &str| {
+        (1..100u64)
+            .find(|&n| eval_script(&mut scene(n), Dialect::Pipe, &format!("{base}{ops}")).is_ok())
+    };
+    let one = count("").unwrap();
+    assert_eq!(count(" | move(1,0,0)"), Some(2 * one));
+    assert_eq!(count(" | mat(\"m\", color=(1,0,0))"), Some(2 * one));
 }

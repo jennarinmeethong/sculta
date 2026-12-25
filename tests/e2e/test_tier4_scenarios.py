@@ -346,12 +346,12 @@ def t4_05() -> None:
     )
 
 
-@h.test_case(id="T4-06", tier=4, feature_id="#14", title="Exhaustive matrix sweep across all 18 printers & 9 materials with matching tech", requires=("sculta_print",))
+@h.test_case(id="T4-06", tier=4, feature_id="#14", title="Exhaustive matrix sweep across all 20 printers & 9 materials with matching tech", requires=("sculta_print",))
 def t4_06() -> None:
     _, prof = h.run_sculta_print_json(["profiles"])
     printers = h.extract_printers(prof)
     materials = h.extract_materials(prof)
-    assert len(printers) == 18 and {p["id"] for p in printers} == set(h.EXPECTED_PRINTER_TECH.keys())
+    assert len(printers) == 20 and {p["id"] for p in printers} == set(h.EXPECTED_PRINTER_TECH.keys())
     assert len(materials) == 9 and {m["id"] for m in materials} == set(h.EXPECTED_MATERIALS)
     assert len(prof.get("heat_inserts", [])) == 6
     assert {ins["id"] for ins in prof["heat_inserts"]} == set(h.EXPECTED_HEAT_INSERTS)
@@ -532,7 +532,7 @@ def t4_11() -> None:
                     res = mcp.tools_call("print_profiles", {})
                     assert not res.get("isError"), f"MCP call #{i} failed: {res}"
                     payload = json.loads(res["content"][0]["text"])
-                    assert len(payload["printers"]) == 18 and len(payload["materials"]) == 9 and len(payload["heat_inserts"]) == 6
+                    assert len(payload["printers"]) == 20 and len(payload["materials"]) == 9 and len(payload["heat_inserts"]) == 6
                 elif slot == 1:
                     res = mcp.tools_call("print_check", chk_args)
                     assert not res.get("isError"), f"MCP call #{i} failed: {res}"

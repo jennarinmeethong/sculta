@@ -475,7 +475,7 @@ def probe_mcp_tool_session(enc: tiktoken.Encoding, tmpdir: Path) -> dict[str, An
     assert calls["print_prep"]["summary"]["rotated_from_input"] is True
     assert calls["print_prep"]["summary"]["post_orient_printable"] is True
     assert calls["print_export"]["summary"]["ok"] is True
-    assert calls["print_profiles"]["summary"]["printers"] == 18
+    assert calls["print_profiles"]["summary"]["printers"] == 20
     assert calls["print_profiles"]["summary"]["materials"] == 9
     assert calls["print_profiles"]["summary"]["heat_inserts"] == 6
     return calls

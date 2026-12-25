@@ -680,14 +680,14 @@ def t1_13_5() -> None:
 # #14: R6.2 Printer & filament profiles (5 tests)
 # ===========================================================================
 
-@h.test_case(id="T1-14-1", tier=1, feature_id="#14", title="profiles --json returns all 18 printers", requires=("sculta_print",))
+@h.test_case(id="T1-14-1", tier=1, feature_id="#14", title="profiles --json returns all 20 printers", requires=("sculta_print",))
 def t1_14_1() -> None:
     _, data = h.run_sculta_print_json(["profiles"])
     printers = h.extract_printers(data)
     ids = {h.printer_id_of(p) for p in printers}
     missing = set(h.EXPECTED_PRINTER_VOLUMES_MM) - ids
     assert not missing, f"Missing printer profiles: {sorted(missing)}"
-    assert len(printers) >= 18
+    assert len(printers) >= 20
 
 
 @h.test_case(id="T1-14-2", tier=1, feature_id="#14", title="profiles --json returns all 9 materials", requires=("sculta_print",))
@@ -699,11 +699,11 @@ def t1_14_2() -> None:
         assert any(req.lower() == mid.lower() for mid in mat_ids), f"Missing material {req!r} in {mat_ids}"
 
 
-@h.test_case(id="T1-14-3", tier=1, feature_id="#14", title="profiles --tech fdm returns 14 FDM printers", requires=("sculta_print",))
+@h.test_case(id="T1-14-3", tier=1, feature_id="#14", title="profiles --tech fdm returns 16 FDM printers", requires=("sculta_print",))
 def t1_14_3() -> None:
     _, data = h.run_sculta_print_json(["profiles", "--tech", "fdm"])
     printers = h.extract_printers(data)
-    assert len(printers) == 14, f"Expected 14 FDM printers, got {len(printers)}"
+    assert len(printers) == 16, f"Expected 16 FDM printers, got {len(printers)}"
     assert all(h.printer_tech_of(p) == "fdm" for p in printers)
 
 

@@ -138,7 +138,7 @@ fn parse_args() -> Config {
                      ENV: SCULTA_BIND, SCULTA_WORKERS, SCULTA_AUTH_TOKEN (optional bearer auth), SCULTA_MAX_WORK_FACES, SCULTA_EVAL_TIMEOUT_MS (optional)\n\
                      ENDPOINTS:\n\
                        GET  /health\n\
-                       GET  /spec[?dialect=compact|gbnf=1|topic=deform|curves|uv|remesh|scene|capabilities]\n\
+                       GET  /spec[?dialect=compact|gbnf=1|topic=patterns|deform|curves|uv|remesh|scene|stdlib|limits|capabilities]\n\
                        POST /v1/eval\n\
                        POST /v1/process"
                 );
@@ -395,7 +395,7 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
             }),
         );
     }
-    let mesh = match scene.merged_mesh(part) {
+    let (mesh, inv) = match scene.mesh_view_with_invariants(part) {
         Ok(m) => m,
         Err(e) => {
             return HttpResponse::json(
@@ -405,7 +405,6 @@ fn handle_eval(body: &[u8]) -> HttpResponse {
             )
         }
     };
-    let inv = MeshInvariants::compute(&mesh);
     let out_bytes = match format.as_str() {
         "png" => sculta_core::render::render_quad_png_bytes(&mesh, size),
         "svg" => sculta_core::render::render_blueprint_svg_string_with_unit(

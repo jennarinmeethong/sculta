@@ -989,7 +989,7 @@ def t2_13_5() -> None:
 # #14: R6.2 Printer & filament profile boundaries (5 tests)
 # ===========================================================================
 
-@h.test_case(id="T2-14-1", tier=2, feature_id="#14", title="All 18 printer build volumes match spec", requires=("sculta_print",))
+@h.test_case(id="T2-14-1", tier=2, feature_id="#14", title="All 20 printer build volumes match spec", requires=("sculta_print",))
 def t2_14_1() -> None:
     _, data = h.run_sculta_print_json(["profiles"])
     by_id = {h.printer_id_of(p): p for p in h.extract_printers(data)}
