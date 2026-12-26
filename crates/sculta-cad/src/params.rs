@@ -14,6 +14,7 @@
 //! Plain assignments without annotations (`wall = 3.0`) still extract cleanly with sensible
 //! automatic bounds so every numeric parameter is immediately inspectable and overridable.
 
+use crate::deps::analyze_dependencies;
 use crate::{CadError, Result};
 use sculta_core::Scene;
 use sculta_lang::{eval_script, Dialect};
@@ -260,7 +261,14 @@ pub fn eval_with_params_with_roots(
     let mut scene = Scene::new();
     scene.strict_manifold = strict_manifold;
     scene.set_fs_import_roots(roots.to_vec());
-    eval_script(&mut scene, Dialect::Pipe, &rewritten_script).map_err(CadError::Lang)?;
+    eval_script(&mut scene, Dialect::Pipe, &rewritten_script).map_err(|err| {
+        // Evaluation stops at the first unknown name; say so when the names form a cycle.
+        let graph = analyze_dependencies(&rewritten_script).ok();
+        match graph.as_ref().and_then(|g| g.first_error()) {
+            Some(problem) => CadError::Lang(format!("{err}; {problem}")),
+            None => CadError::Lang(err),
+        }
+    })?;
     if scene.part_names().is_empty() {
         return Err(CadError::InvalidGeometry(
             "Sculta-Pipe script produced no parts".into(),

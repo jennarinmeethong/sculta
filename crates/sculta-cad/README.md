@@ -11,6 +11,7 @@ Core analytic B-Rep STEP AP214 **export** remains built into `sculta-core` (`scu
 | `cnc_dfm` | 6 deterministic subtractive CNC machinability checks powered by `sculta-core`'s exact `AnalyticSurface` & feature extraction: `watertight_solid`, `bore_depth_ratio`, `internal_corner_radius`, `thin_wall_chatter`, `standard_drill_size`, and `setup_accessibility` (`3axis`/`5axis`/`lathe`, `alu6061`/`steel304`/`brass360`/`delrin`). |
 | `fits` | ISO 286-1/2 hole/shaft tolerance & clearance/transition/interference fit calculator (`1..500 mm`, `IT5..IT11`) plus built-in ISO metric fastener hardware table (`M2`..`M12` clearance holes, tap drills, SHCS counterbores, and hex nut pockets). |
 | `params` | Bidirectional parametric schema extraction for `.sculta` scripts (turns top-level scalar declarations + optional `# [min..max, step=s] unit: Label` comments into slider specs, bounded override evaluation, and variant drift diffs). |
+| `deps` | Dependency graph of a `.sculta` script without evaluating it: what a parameter affects, names read before they are assigned, and cycles (`a = b + 1`, `b = a + 1`). Library API only. |
 | `spatial` | Point-at-the-part analytic surface probing (`Plane`, `Cylinder` bore/boss diameter & axis, `Cone`, `Sphere`, `Torus`) and persistent Named Spot anchor verification (`on_surface` / `drifted` / `detached`) across parametric rebuilds. |
 
 ---
@@ -65,7 +66,7 @@ Add alongside `sculta-mcp` when doing mechanical CAD / STEP import / CNC DFM wor
 
 Exposes 8 focused tools: `cad_inspect_step`, `cad_import_step`, `cad_cnc_check`, `cad_iso_fit`, `cad_params`, `cad_probe`, `cad_solve_sketch`, and `cad_resolve_workplane`.
 
-`cad_params` enforces only the bounds a script declares (`# [20..120]`). For other parameters `min`/`max` are slider suggestions, marked `min_declared: false` / `max_declared: false`. An override that a later line would discard (`w = 10`, then `w = 20`) is an error.
+`cad_params` enforces only the bounds a script declares (`# [20..120]`). For other parameters `min`/`max` are slider suggestions, marked `min_declared: false` / `max_declared: false`. An override that a later line would discard (`w = 10`, then `w = 20`) is an error. When evaluation fails because values need each other, the error shows the cycle, such as `a -> b -> a`.
 
 `cad_solve_sketch` lists constraints that repeat earlier ones in `redundant_constraints`. A sketch that can only be met with a negative radius, width or height is an error, and so is an edge anchor such as `left` on a point or circle.
 

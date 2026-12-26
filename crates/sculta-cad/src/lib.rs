@@ -2,6 +2,7 @@
 //! CNC machinability DFM, ISO 286 fit analysis, CLI, and stdio MCP plugin for Sculta.
 
 pub mod cnc_dfm;
+pub mod deps;
 pub mod fits;
 pub mod joints;
 pub mod mcp;
@@ -17,6 +18,7 @@ pub use cnc_dfm::{
     analyze_3axis_accessibility, audit_cnc_mesh, audit_cnc_scene, AccessibilityReport, ApproachDir,
     CncCheck, CncCheckStatus, CncMachine, CncMaterial, CncOptions, CncReport, FaceAccessibility,
 };
+pub use deps::{analyze_dependencies, DependencyReport, Impact, OrderProblem};
 pub use fits::{
     compute_iso_fit, list_metric_fasteners, lookup_metric_fastener, FitClass, IsoFitResult,
     MetricFastenerSpec, ToleranceBand,
