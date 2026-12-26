@@ -17,6 +17,9 @@ pub struct Workplane {
     pub y_axis: [f64; 3],
     pub face_indices: Vec<usize>,
     pub area: f64,
+    /// Distance from the reference's `anchor_hint` to this face, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_distance: Option<f64>,
 }
 
 impl Workplane {
@@ -137,8 +140,13 @@ pub struct FaceReference {
     pub expected_normal: Option<[f64; 3]>,
     #[serde(default = "default_normal_tol_deg")]
     pub normal_tol_deg: f64,
+    /// Point expected on the face. Alone it only ranks candidates; see `anchor_tol`.
     #[serde(default)]
     pub anchor_hint: Option<[f64; 3]>,
+    /// Farthest the face may lie from `anchor_hint`. Without it a removed face silently
+    /// resolves to the next best one.
+    #[serde(default)]
+    pub anchor_tol: Option<f64>,
     /// Optional 3D reference direction projected onto the resolved face plane to orient local X.
     #[serde(default)]
     pub edge_axis_hint: Option<[f64; 3]>,
@@ -314,14 +322,43 @@ fn extract_planar_patches(mesh: &PolyMesh) -> Vec<PlanarPatch> {
     patches
 }
 
+/// Distance from `p` to the nearest point of a planar patch.
+fn patch_distance(mesh: &PolyMesh, patch: &PlanarPatch, p: Vec3) -> f64 {
+    let n = patch.normal;
+    let height = n.dot(p) - patch.plane_d;
+    let foot = p - n * height;
+    let mut nearest = f64::INFINITY;
+    for &fi in &patch.faces {
+        let ring = &mesh.faces[fi].verts;
+        let mut angle = 0.0;
+        for (k, &v) in ring.iter().enumerate() {
+            let a = mesh.verts[v] - foot;
+            let b = mesh.verts[ring[(k + 1) % ring.len()]] - foot;
+            angle += n.dot(a.cross(b)).atan2(a.dot(b));
+            let e = b - a;
+            let t = (-a.dot(e) / e.len_sq().max(1e-300)).clamp(0.0, 1.0);
+            nearest = nearest.min((a + e * t).len());
+        }
+        // The ring turns once around a point inside it and not at all around one outside.
+        if angle.abs() > std::f64::consts::PI {
+            nearest = 0.0;
+            break;
+        }
+    }
+    nearest.hypot(height)
+}
+
 fn build_workplane(
     name: &str,
     part: &str,
+    mesh: &PolyMesh,
     patch: &PlanarPatch,
-    edge_axis_hint: Option<[f64; 3]>,
+    reference: &FaceReference,
 ) -> Workplane {
     let n = patch.normal.normalized();
-    let preferred = edge_axis_hint.map(|e| Vec3::new(e[0], e[1], e[2]));
+    let preferred = reference
+        .edge_axis_hint
+        .map(|e| Vec3::new(e[0], e[1], e[2]));
     let x = sculta_core::analytic::ortho_ref_dir(n, preferred);
     let y = n.cross(x).normalized();
     Workplane {
@@ -333,6 +370,9 @@ fn build_workplane(
         y_axis: [y.x, y.y, y.z],
         face_indices: patch.faces.clone(),
         area: patch.area,
+        anchor_distance: reference
+            .anchor_hint
+            .map(|h| patch_distance(mesh, patch, Vec3::new(h[0], h[1], h[2]))),
     }
 }
 
@@ -359,6 +399,21 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
             ),
         };
     }
+
+    let missing = |message: String| ReferenceStatus::Missing {
+        affected_features: reference.dependent_features.clone(),
+        message,
+    };
+    let limit = match (reference.anchor_tol, reference.anchor_hint) {
+        (None, _) => None,
+        (Some(tol), Some(h)) if tol >= 0.0 => Some((Vec3::new(h[0], h[1], h[2]), tol)),
+        (Some(_), _) => {
+            return missing(format!(
+                "reference '{}': anchor_tol needs an anchor_hint and must not be negative",
+                reference.id
+            ))
+        }
+    };
 
     let expected_n = reference
         .expected_normal
@@ -409,6 +464,12 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
+    if let Some((anchor, _)) = limit {
+        matches.sort_by(|a, b| {
+            patch_distance(mesh, a, anchor).total_cmp(&patch_distance(mesh, b, anchor))
+        });
+    }
+
     let best = matches[0];
     let coplanar_group: Vec<&PlanarPatch> = matches
         .iter()
@@ -416,7 +477,8 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
         .filter(|p| p.normal.dot(best.normal) > 0.995 && (p.plane_d - best.plane_d).abs() < 5e-2)
         .collect();
 
-    if coplanar_group.len() > 1 {
+    let in_reach = limit.is_none_or(|(a, tol)| (best.normal.dot(a) - best.plane_d).abs() <= tol);
+    if coplanar_group.len() > 1 && in_reach {
         let wps: Vec<Workplane> = coplanar_group
             .iter()
             .enumerate()
@@ -424,8 +486,9 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
                 build_workplane(
                     &format!("{}_patch_{i}", reference.id),
                     &reference.part,
+                    mesh,
                     p,
-                    reference.edge_axis_hint,
+                    reference,
                 )
             })
             .collect();
@@ -442,6 +505,17 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
         };
     }
 
+    if let Some((anchor, tol)) = limit {
+        let nearest = patch_distance(mesh, best, anchor);
+        if nearest > tol {
+            return missing(format!(
+                "reference '{}': nearest matching face on part '{}' is {nearest:.4} from anchor_hint (anchor_tol={tol})",
+                reference.id, reference.part
+            ));
+        }
+        matches.retain(|p| patch_distance(mesh, p, anchor) <= tol);
+    }
+
     // Check if two distinct non-coplanar candidates are nearly tied in score.
     if matches.len() > 1 {
         let score = |p: &PlanarPatch| -> f64 {
@@ -453,7 +527,7 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
         };
         let s0 = score(matches[0]);
         let s1 = score(matches[1]);
-        if (s1 - s0).abs() < 1e-2 {
+        if limit.is_some() || (s1 - s0).abs() < 1e-2 {
             let cands = matches
                 .iter()
                 .take(2)
@@ -462,8 +536,9 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
                     build_workplane(
                         &format!("{}_cand_{i}", reference.id),
                         &reference.part,
+                        mesh,
                         p,
-                        reference.edge_axis_hint,
+                        reference,
                     )
                 })
                 .collect();
@@ -481,12 +556,7 @@ pub fn resolve_face_reference(scene: &Scene, reference: &FaceReference) -> Refer
     }
 
     ReferenceStatus::Resolved {
-        workplane: build_workplane(
-            &reference.id,
-            &reference.part,
-            best,
-            reference.edge_axis_hint,
-        ),
+        workplane: build_workplane(&reference.id, &reference.part, mesh, best, reference),
     }
 }
 

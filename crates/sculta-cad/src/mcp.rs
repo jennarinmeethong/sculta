@@ -123,7 +123,7 @@ pub fn tools_list_json() -> Value {
         },
         {
             "name": "cad_solve_sketch",
-            "description": "Solve a dimensioned 2D parametric sketch (points, circles, rects + geometric/distance/symmetry/tangency constraints), returning solved coordinates, remaining degrees of freedom, reference dimensions, or conflicting constraint names.",
+            "description": "Solve a dimensioned 2D parametric sketch (points, circles, rects + geometric/distance/symmetry/tangency constraints), returning solved coordinates, remaining degrees of freedom, reference dimensions, and conflicting or redundant constraint names.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -140,7 +140,7 @@ pub fn tools_list_json() -> Value {
                 "type": "object",
                 "properties": {
                     "input": { "type": "string", "description": "Path to .sculta/.step file or inline Sculta-Pipe script" },
-                    "references": { "type": "array", "items": { "type": "object" } }
+                    "references": { "type": "array", "description": "Each: id, part, expected_normal, face_tag, anchor_hint (point on the face), anchor_tol (max distance to it; farther is missing), dependent_features", "items": { "type": "object" } }
                 },
                 "required": ["input", "references"]
             }

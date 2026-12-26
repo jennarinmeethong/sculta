@@ -31,6 +31,12 @@ pub struct ParamSpec {
     pub min: Option<f64>,
     pub max: Option<f64>,
     pub step: Option<f64>,
+    /// The script states `min`; otherwise it is a guess for sliders and is not enforced.
+    #[serde(default)]
+    pub min_declared: bool,
+    /// The script states `max`; otherwise it is a guess for sliders and is not enforced.
+    #[serde(default)]
+    pub max_declared: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -53,6 +59,39 @@ pub struct ParamEvalResult {
     pub scene: Scene,
 }
 
+/// Split `<name> = <expr>  # comment` at the top level of a script.
+fn top_level_assignment(raw_line: &str) -> Option<(&str, &str, Option<&str>)> {
+    // Skip indented lines (inside blocks/continuations) or empty/comment lines.
+    if raw_line.starts_with([' ', '\t']) {
+        return None;
+    }
+    let trimmed = raw_line.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("def ")
+        || trimmed.starts_with("units(")
+    {
+        return None;
+    }
+    let (code, comment) = split_line_comment(trimmed);
+    let (lhs, rhs) = code.split_once('=')?;
+    // Reject `==`, `!=`, `<=`, `>=`.
+    if rhs.starts_with('=') || lhs.ends_with(['!', '<', '>']) {
+        return None;
+    }
+    Some((lhs.trim(), rhs, comment))
+}
+
+/// First line after `line` that gives `name` a value which ignores the one it had.
+fn discarded_at(script: &str, name: &str, line: usize) -> Option<usize> {
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    script.lines().enumerate().skip(line).find_map(|(i, raw)| {
+        let (lhs, rhs, _) = top_level_assignment(raw)?;
+        (lhs == name && !rhs.split(|c| !is_word(c)).any(|w| w == name)).then_some(i + 1)
+    })
+}
+
 /// Extract top-level literal numeric parameters from a `.sculta` script.
 ///
 /// Only recognizes top-level assignments of the form `<ident> = <number>` (not expressions
@@ -61,29 +100,9 @@ pub fn extract_params(script: &str) -> ParamSchema {
     let mut params = Vec::new();
     for (idx, raw_line) in script.lines().enumerate() {
         let line_no = idx + 1;
-        // Skip indented lines (inside blocks/continuations) or empty/comment lines.
-        if raw_line.starts_with(' ') || raw_line.starts_with('\t') {
-            continue;
-        }
-        let trimmed = raw_line.trim();
-        if trimmed.is_empty()
-            || trimmed.starts_with("//")
-            || trimmed.starts_with('#')
-            || trimmed.starts_with("def ")
-            || trimmed.starts_with("units(")
-        {
-            continue;
-        }
-
-        let (code_part, comment_part) = split_line_comment(trimmed);
-        let Some((lhs, rhs)) = code_part.split_once('=') else {
+        let Some((name, rhs, comment_part)) = top_level_assignment(raw_line) else {
             continue;
         };
-        // Reject `==`, `!=`, `<=`, `>=`.
-        if rhs.starts_with('=') || lhs.ends_with(['!', '<', '>']) {
-            continue;
-        }
-        let name = lhs.trim();
         if !is_public_param_ident(name) {
             continue;
         }
@@ -126,6 +145,8 @@ pub fn extract_params(script: &str) -> ParamSchema {
             min,
             max,
             step,
+            min_declared: ann.min.is_some(),
+            max_declared: ann.max.is_some(),
             unit: ann.unit,
             description: ann.description,
             line: line_no,
@@ -138,8 +159,9 @@ pub fn extract_params(script: &str) -> ParamSchema {
 /// Apply parameter overrides to a `.sculta` script, validating declared bounds (if present) and
 /// returning the rewritten script plus updated schema with `drifted` flags.
 ///
-/// Unknown parameter names return [`CadError::InvalidOption`]. Out-of-bounds values return
-/// [`CadError::InvalidOption`] so callers can preserve the last known good geometry.
+/// Unknown names, values outside bounds the script declares, and parameters that a later line
+/// assigns again return [`CadError::InvalidOption`] so callers can preserve the last known good
+/// geometry.
 pub fn apply_param_overrides(
     script: &str,
     overrides: &BTreeMap<String, f64>,
@@ -166,15 +188,21 @@ pub fn apply_param_overrides(
             )));
         };
         let spec = &mut schema.params[pos];
+        if let Some(later) = discarded_at(script, name, spec.line) {
+            return Err(CadError::InvalidOption(format!(
+                "parameter '{name}' (line {}) is assigned again at line {later}, which would discard the override",
+                spec.line
+            )));
+        }
         if enforce_bounds {
-            if let Some(lo) = spec.min {
+            if let Some(lo) = spec.min.filter(|_| spec.min_declared) {
                 if val < lo - 1e-9 {
                     return Err(CadError::InvalidOption(format!(
                         "parameter '{name}' value {val} is below min {lo}"
                     )));
                 }
             }
-            if let Some(hi) = spec.max {
+            if let Some(hi) = spec.max.filter(|_| spec.max_declared) {
                 if val > hi + 1e-9 {
                     return Err(CadError::InvalidOption(format!(
                         "parameter '{name}' value {val} exceeds max {hi}"

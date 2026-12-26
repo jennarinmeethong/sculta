@@ -7,6 +7,7 @@
 //! - solved coordinates and radii,
 //! - exact remaining `degrees_of_freedom` (`free_vars - jacobian_rank`),
 //! - `conflicting_constraints` when over-constrained, leaving prior valid profiles untouched,
+//! - `redundant_constraints` that repeat what earlier constraints already impose,
 //! - measured values of non-driving (`driving = false`) reference dimensions.
 
 use serde::{Deserialize, Serialize};
@@ -246,6 +247,9 @@ pub struct SketchSolveResult {
     pub entities: Vec<SketchEntity>,
     pub reference_dimensions: BTreeMap<String, f64>,
     pub conflicting_constraints: Vec<String>,
+    /// Driving constraints already implied by the ones listed before them.
+    #[serde(default)]
+    pub redundant_constraints: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -290,8 +294,15 @@ fn eval_ref_xy(
         .get(&r.entity)
         .ok_or_else(|| format!("unknown sketch entity '{}'", r.entity))?;
     match ent {
-        EntitySlots::Point { x, y } => Ok((x.get(vars), y.get(vars))),
-        EntitySlots::Circle { x, y, .. } => Ok((x.get(vars), y.get(vars))),
+        EntitySlots::Point { x, y } | EntitySlots::Circle { x, y, .. } => {
+            match r.anchor.as_deref() {
+                None | Some("center") => Ok((x.get(vars), y.get(vars))),
+                Some(other) => Err(format!(
+                    "unknown anchor '{other}' on '{}' (points and circles only have center)",
+                    r.entity
+                )),
+            }
+        }
         EntitySlots::Rect { cx, cy, w, h } => {
             let (cxv, cyv, wv, hv) = (cx.get(vars), cy.get(vars), w.get(vars), h.get(vars));
             match r.anchor.as_deref().unwrap_or("center") {
@@ -543,7 +554,220 @@ fn matrix_rank(mut mat: Vec<Vec<f64>>, tol: f64) -> usize {
     rank
 }
 
+/// Residuals above this mean a constraint is not met.
+const RESIDUAL_TOL: f64 = 1e-5;
+/// Other starting points tried when the caller's guess does not lead to a usable solution.
+const RESTARTS: usize = 6;
+
+type Slots = BTreeMap<String, EntitySlots>;
+
+fn residuals(
+    constraints: &[&SketchConstraint],
+    slots: &Slots,
+    x: &[f64],
+) -> std::result::Result<Vec<f64>, String> {
+    let mut out = Vec::new();
+    for c in constraints {
+        eval_constraint_residuals(c, slots, x, &mut out)?;
+    }
+    if out.iter().any(|v| !v.is_finite()) {
+        return Err("sketch values must be finite".into());
+    }
+    Ok(out)
+}
+
+fn max_abs(values: &[f64]) -> f64 {
+    values.iter().map(|v| v.abs()).fold(0.0_f64, f64::max)
+}
+
+/// Central-difference Jacobian, one row per residual.
+fn jacobian(
+    constraints: &[&SketchConstraint],
+    slots: &Slots,
+    x: &[f64],
+    rows: usize,
+) -> std::result::Result<Vec<Vec<f64>>, String> {
+    let mut jac = vec![vec![0.0; x.len()]; rows];
+    let mut probe = x.to_vec();
+    for j in 0..x.len() {
+        let h = 1e-6 * (1.0 + x[j].abs());
+        probe[j] = x[j] + h;
+        let rp = residuals(constraints, slots, &probe)?;
+        probe[j] = x[j] - h;
+        let rm = residuals(constraints, slots, &probe)?;
+        probe[j] = x[j];
+        for (row, (p, m)) in jac.iter_mut().zip(rp.iter().zip(&rm)) {
+            row[j] = (p - m) / (2.0 * h);
+        }
+    }
+    Ok(jac)
+}
+
+struct Attempt {
+    vars: Vec<f64>,
+    res: Vec<f64>,
+    iterations: usize,
+}
+
+impl Attempt {
+    fn converged(&self) -> bool {
+        max_abs(&self.res) <= RESIDUAL_TOL
+    }
+
+    fn cost(&self) -> f64 {
+        self.res.iter().map(|v| v * v).sum()
+    }
+}
+
+/// Levenberg-Marquardt from one starting point.
+fn descend(
+    constraints: &[&SketchConstraint],
+    slots: &Slots,
+    mut vars: Vec<f64>,
+) -> std::result::Result<Attempt, String> {
+    let mut res = residuals(constraints, slots, &vars)?;
+    let (n, m) = (vars.len(), res.len());
+    let mut lambda = 1e-6_f64;
+    let mut iterations = 0usize;
+    if n > 0 && m > 0 {
+        for iter in 1..=80 {
+            iterations = iter;
+            if max_abs(&res) < 1e-7 {
+                break;
+            }
+            let jac = jacobian(constraints, slots, &vars, m)?;
+            // Normal equations: (J^T J + lambda I) dx = -J^T r
+            let mut jtj = vec![vec![0.0; n]; n];
+            let mut jtr = vec![0.0; n];
+            for i in 0..m {
+                for j in 0..n {
+                    let jij = jac[i][j];
+                    jtr[j] -= jij * res[i];
+                    for k in j..n {
+                        jtj[j][k] += jij * jac[i][k];
+                    }
+                }
+            }
+            for j in 0..n {
+                for k in 0..j {
+                    jtj[j][k] = jtj[k][j];
+                }
+                jtj[j][j] += lambda * (1.0 + jtj[j][j]);
+            }
+            let cur_cost: f64 = res.iter().map(|v| v * v).sum();
+            if let Some(dx) = solve_linear_system(jtj, jtr) {
+                let step_norm: f64 = dx.iter().map(|v| v * v).sum::<f64>().sqrt();
+                let cand: Vec<f64> = vars.iter().zip(&dx).map(|(v, d)| v + d).collect();
+                let cand_res = residuals(constraints, slots, &cand)?;
+                let cand_cost: f64 = cand_res.iter().map(|v| v * v).sum();
+                if cand_cost < cur_cost {
+                    vars = cand;
+                    res = cand_res;
+                    lambda = (lambda * 0.3).max(1e-12);
+                    if step_norm < 1e-11 {
+                        break;
+                    }
+                } else {
+                    lambda = (lambda * 5.0).min(1e6);
+                }
+            } else {
+                lambda = (lambda * 10.0).min(1e6);
+            }
+        }
+    }
+    Ok(Attempt {
+        vars,
+        res,
+        iterations,
+    })
+}
+
+/// `vars` moved by up to `reach` each, spread by the golden ratio so that no two variables move
+/// alike. Depends only on its arguments: the same sketch always solves the same way.
+fn nudged(vars: &[f64], reach: f64, round: usize) -> Vec<f64> {
+    const GOLDEN: f64 = 0.618_033_988_749_894_9;
+    vars.iter()
+        .enumerate()
+        .map(|(j, v)| {
+            let t = ((j + 1 + round * vars.len()) as f64 * GOLDEN).fract();
+            v + reach * (2.0 * t - 1.0)
+        })
+        .collect()
+}
+
+/// Name of an entity whose size came out negative.
+fn negative_size<'a>(slots: &'a Slots, vars: &[f64]) -> Option<&'a str> {
+    let bad = |s: &Slot| s.get(vars) < -1e-7;
+    slots.iter().find_map(|(id, e)| {
+        let negative = match e {
+            EntitySlots::Point { .. } => false,
+            EntitySlots::Circle { r, .. } => bad(r),
+            EntitySlots::Rect { w, h, .. } => bad(w) || bad(h),
+        };
+        negative.then_some(id.as_str())
+    })
+}
+
+/// Constraints whose every equation repeats earlier ones.
+///
+/// Dependent gradients alone prove nothing: at a tangency two necessary distances have parallel
+/// ones. So each candidate is dropped, the sketch is moved and solved again, and only a
+/// constraint that holds anyway is reported.
+fn find_redundant(
+    driving: &[&SketchConstraint],
+    slots: &Slots,
+    vars: &[f64],
+    jac: &[Vec<f64>],
+    scale: f64,
+) -> std::result::Result<Vec<String>, String> {
+    let mut kept: Vec<&SketchConstraint> = driving.to_vec();
+    let mut names = Vec::new();
+    let mut basis: Vec<(usize, Vec<f64>)> = Vec::new();
+    let mut rows = jac.iter();
+    let tol = (RESIDUAL_TOL * scale).clamp(2e-7, RESIDUAL_TOL);
+    for c in driving {
+        let count = residuals(&[*c], slots, vars)?.len();
+        let mut independent = false;
+        for row in rows.by_ref().take(count) {
+            let mut row = row.clone();
+            for (piv, b) in &basis {
+                let f = row[*piv];
+                row.iter_mut().zip(b).for_each(|(v, bv)| *v -= f * bv);
+            }
+            let piv = (0..row.len()).max_by(|&a, &b| row[a].abs().total_cmp(&row[b].abs()));
+            if let Some(piv) = piv.filter(|&p| row[p].abs() > 1e-6) {
+                let lead = row[piv];
+                row.iter_mut().for_each(|v| *v /= lead);
+                basis.push((piv, row));
+                independent = true;
+            }
+        }
+        if independent {
+            continue;
+        }
+        let rest: Vec<&SketchConstraint> = kept
+            .iter()
+            .copied()
+            .filter(|k| !std::ptr::eq(*k, *c))
+            .collect();
+        let mut implied = true;
+        for round in 0..2 {
+            let moved = descend(&rest, slots, nudged(vars, 0.05 * scale, round))?;
+            implied &= moved.converged() && max_abs(&residuals(&[*c], slots, &moved.vars)?) <= tol;
+        }
+        if implied {
+            names.push(c.name().to_string());
+            kept = rest;
+        }
+    }
+    Ok(names)
+}
+
 /// Solve a 2D parametric sketch, returning solved entities, DOF count, and any conflicts (#883).
+///
+/// # Errors
+/// Unknown entities or anchors, non-finite values, and sketches that can only be met with a
+/// negative radius, width or height.
 pub fn solve_sketch(spec: &SketchSpec) -> crate::Result<SketchSolveResult> {
     let mut vars: Vec<f64> = Vec::new();
     let mut slots: BTreeMap<String, EntitySlots> = BTreeMap::new();
@@ -602,97 +826,50 @@ pub fn solve_sketch(spec: &SketchSpec) -> crate::Result<SketchSolveResult> {
     let driving: Vec<&SketchConstraint> =
         spec.constraints.iter().filter(|c| c.is_driving()).collect();
 
-    let eval_all = |x: &[f64]| -> std::result::Result<(Vec<f64>, Vec<String>), String> {
-        let mut r = Vec::new();
-        let mut names = Vec::new();
-        for c in &driving {
-            let before = r.len();
-            eval_constraint_residuals(c, &slots, x, &mut r)?;
-            for _ in before..r.len() {
-                names.push(c.name().to_string());
-            }
-        }
-        Ok((r, names))
-    };
+    let invalid = crate::CadError::InvalidOption;
+    if let Some(id) = negative_size(&slots, &vars) {
+        return Err(invalid(format!("sketch entity '{id}' has a negative size")));
+    }
 
     let n = vars.len();
-    let (mut res, row_names) = eval_all(&vars).map_err(crate::CadError::InvalidOption)?;
-    let m = res.len();
-    let mut lambda = 1e-6_f64;
-    let mut iterations = 0usize;
-    let tol = 1e-7_f64;
-
-    let build_jacobian = |x: &[f64]| -> std::result::Result<Vec<Vec<f64>>, String> {
-        let mut jac = vec![vec![0.0; n]; m];
-        let mut xp = x.to_vec();
-        let mut xm = x.to_vec();
-        for j in 0..n {
-            let h = 1e-6 * (1.0 + x[j].abs());
-            xp[j] = x[j] + h;
-            xm[j] = x[j] - h;
-            let (rp, _) = eval_all(&xp)?;
-            let (rm, _) = eval_all(&xm)?;
-            xp[j] = x[j];
-            xm[j] = x[j];
-            for i in 0..m {
-                jac[i][j] = (rp[i] - rm[i]) / (2.0 * h);
-            }
-        }
-        Ok(jac)
+    let mut best = descend(&driving, &slots, vars.clone()).map_err(invalid)?;
+    let mut iterations = best.iterations;
+    let start_res = residuals(&driving, &slots, &vars).map_err(invalid)?;
+    let scale = match max_abs(&vars).max(max_abs(&start_res)) {
+        s if s > 0.0 => s,
+        _ => 1.0,
     };
-
-    if n > 0 && m > 0 {
-        for iter in 1..=80 {
-            iterations = iter;
-            let max_r = res.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
-            if max_r < tol {
+    let usable = |a: &Attempt| a.converged() && negative_size(&slots, &a.vars).is_none();
+    // A guess with coincident points gives no direction to move in, and one on the wrong side
+    // leads to a negative size. Neither means the sketch has no solution.
+    if n > 0 && !usable(&best) {
+        for round in 0..RESTARTS {
+            let start = nudged(&vars, scale, round);
+            let next = descend(&driving, &slots, start).map_err(invalid)?;
+            iterations += next.iterations;
+            if usable(&next) {
+                best = next;
                 break;
             }
-            let jac = build_jacobian(&vars).map_err(crate::CadError::InvalidOption)?;
-            // Normal equations: (J^T J + lambda I) dx = -J^T r
-            let mut jtj = vec![vec![0.0; n]; n];
-            let mut jtr = vec![0.0; n];
-            for i in 0..m {
-                for j in 0..n {
-                    let jij = jac[i][j];
-                    jtr[j] -= jij * res[i];
-                    for k in j..n {
-                        jtj[j][k] += jij * jac[i][k];
-                    }
-                }
-            }
-            for j in 0..n {
-                for k in 0..j {
-                    jtj[j][k] = jtj[k][j];
-                }
-                jtj[j][j] += lambda * (1.0 + jtj[j][j]);
-            }
-            let cur_cost: f64 = res.iter().map(|v| v * v).sum();
-            if let Some(dx) = solve_linear_system(jtj, jtr) {
-                let step_norm: f64 = dx.iter().map(|v| v * v).sum::<f64>().sqrt();
-                let cand: Vec<f64> = vars.iter().zip(&dx).map(|(v, d)| v + d).collect();
-                let (cand_res, _) = eval_all(&cand).map_err(crate::CadError::InvalidOption)?;
-                let cand_cost: f64 = cand_res.iter().map(|v| v * v).sum();
-                if cand_cost < cur_cost {
-                    vars = cand;
-                    res = cand_res;
-                    lambda = (lambda * 0.3).max(1e-12);
-                    if step_norm < 1e-11 {
-                        break;
-                    }
-                } else {
-                    lambda = (lambda * 5.0).min(1e6);
-                }
-            } else {
-                lambda = (lambda * 10.0).min(1e6);
+            if !best.converged() && (next.converged() || next.cost() < 0.99 * best.cost()) {
+                best = next;
             }
         }
     }
+    let converged = best.converged();
+    if converged {
+        if let Some(id) = negative_size(&slots, &best.vars) {
+            return Err(invalid(format!(
+                "sketch entity '{id}' would need a negative size to meet its constraints"
+            )));
+        }
+    }
+    let Attempt { vars, res, .. } = best;
 
-    let max_residual = res.iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
-    let converged = max_residual <= 1e-5;
-    let jac = if n > 0 && m > 0 {
-        build_jacobian(&vars).map_err(crate::CadError::InvalidOption)?
+    let max_residual = max_abs(&res);
+    let jac = jacobian(&driving, &slots, &vars, res.len()).map_err(invalid)?;
+    let redundant_constraints = if converged {
+        find_redundant(&driving, &slots, &vars, &jac, scale).map_err(invalid)?
     } else {
         Vec::new()
     };
@@ -701,9 +878,11 @@ pub fn solve_sketch(spec: &SketchSpec) -> crate::Result<SketchSolveResult> {
 
     let mut conflicting_constraints = Vec::new();
     if !converged {
-        for (val, name) in res.iter().zip(&row_names) {
-            if val.abs() > 1e-5 && !conflicting_constraints.contains(name) {
-                conflicting_constraints.push(name.clone());
+        for c in &driving {
+            let own = residuals(&[*c], &slots, &vars).map_err(invalid)?;
+            let name = c.name().to_string();
+            if max_abs(&own) > RESIDUAL_TOL && !conflicting_constraints.contains(&name) {
+                conflicting_constraints.push(name);
             }
         }
     }
@@ -789,5 +968,6 @@ pub fn solve_sketch(spec: &SketchSpec) -> crate::Result<SketchSolveResult> {
         entities: solved_entities,
         reference_dimensions,
         conflicting_constraints,
+        redundant_constraints,
     })
 }
