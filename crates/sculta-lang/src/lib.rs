@@ -5,6 +5,7 @@
 //! - `compact` (`Sculta-DSL`): Positional line-oriented notation
 //!   (`new f box 4 2 .4` / `sub f cyl .5 1 @ ...`).
 
+pub mod analysis;
 mod bare_expr;
 pub mod compact;
 mod diagnostics;
