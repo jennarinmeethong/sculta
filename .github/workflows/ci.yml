@@ -43,6 +43,7 @@ jobs:
       - name: Install cargo-llvm-cov
         run: cargo install --locked cargo-llvm-cov
       # Scope: core + lang + cli (sculta-mcp is a thin wrapper over the core).
+      # sculta-mcp is built because a CLI test starts it, but its files are not counted.
       # Skips mirror rust-tests: only the stack-heavy fuzz test overflows under
       # instrumented debug builds; the rest pass on Linux (run 50127432477 proved it).
       # Keep every continuation line at the base indent: in a `>` folded scalar,
@@ -50,9 +51,15 @@ jobs:
       # Floor 85 set from run 50149010835's lcov artifact: lines 29,680/34,065 =
       # 87.13% (core 89.28%, lang 74.37%, cli 62.40%). ~2 pts headroom for variance.
       - name: Measure line coverage (fail-under-lines 85)
+        env:
+          # The slowest fuzz chain (seed 68) takes 5 s optimized and far longer instrumented.
+          SCULTA_FUZZ_TIMEOUT: "600"
+          # Deeply nested scripts need 4 MiB of stack unoptimized (512 KiB optimized).
+          RUST_MIN_STACK: "8388608"
         run: >
           cargo llvm-cov --locked
-          -p sculta-core -p sculta-lang -p sculta-cli
+          -p sculta-core -p sculta-lang -p sculta-cli -p sculta-mcp
+          --ignore-filename-regex 'crates/sculta-mcp/'
           --lcov --output-path lcov.info --summary-only --fail-under-lines 85
           -- --skip test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans
       - name: Upload lcov report
