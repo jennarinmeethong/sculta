@@ -54,6 +54,7 @@ fn issue_884_workplane_tracks_slope_edit_chamfer_and_detects_face_split() {
         expected_normal: Some([0.0, n20_y, n20_z]),
         normal_tol_deg: 25.0,
         anchor_hint: Some([0.0, 0.0, 6.0]),
+        anchor_tol: None,
         edge_axis_hint: Some([1.0, 0.0, 0.0]),
         dependent_features: vec!["cbore_m4".into(), "locating_boss".into()],
     };

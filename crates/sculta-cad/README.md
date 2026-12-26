@@ -63,7 +63,20 @@ Add alongside `sculta-mcp` when doing mechanical CAD / STEP import / CNC DFM wor
 }
 ```
 
-Exposes 6 focused tools: `cad_inspect_step`, `cad_import_step`, `cad_cnc_check`, `cad_iso_fit`, `cad_params`, and `cad_probe`.
+Exposes 8 focused tools: `cad_inspect_step`, `cad_import_step`, `cad_cnc_check`, `cad_iso_fit`, `cad_params`, `cad_probe`, `cad_solve_sketch`, and `cad_resolve_workplane`.
+
+`cad_params` enforces only the bounds a script declares (`# [20..120]`). For other parameters `min`/`max` are slider suggestions, marked `min_declared: false` / `max_declared: false`. An override that a later line would discard (`w = 10`, then `w = 20`) is an error.
+
+`cad_solve_sketch` lists constraints that repeat earlier ones in `redundant_constraints`. A sketch that can only be met with a negative radius, width or height is an error, and so is an edge anchor such as `left` on a point or circle.
+
+`cad_resolve_workplane` should be given `anchor_tol` together with `anchor_hint`, a point on the face:
+
+```json
+{ "id": "boss_top", "part": "a", "expected_normal": [0, 0, 1],
+  "anchor_hint": [0, 0, 3], "anchor_tol": 0.01, "dependent_features": ["boss_hole"] }
+```
+
+If no matching face lies within `anchor_tol` of that point, the result is `missing`. Without `anchor_tol` the hint only ranks candidates, so a removed face resolves to the next best one; check `anchor_distance` in the result. Two equal-height bosses count as one `split` face, with or without a tolerance.
 
 `cad_import_step` reports `watertight`, `skipped_faces` and `open_parts` in its result. It still writes a requested output even if the import is incomplete. To check a solid first, omit `out` and verify `watertight` before requesting an export.
 
