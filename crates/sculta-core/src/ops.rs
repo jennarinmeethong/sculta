@@ -5579,7 +5579,10 @@ pub fn extract_mesh_imprint_segments(mesh: &PolyMesh) -> Result<Vec<Seg2D>, Stri
         return Err("imprint: source mesh has no horizontal cap faces to project".into());
     }
 
-    let mut dir_counts: HashMap<(usize, usize), i32> = HashMap::new();
+    // Ordered map: the iteration below sets the segment order, and with it the output vertex and
+    // triangle order, so it must not depend on a per-process hash seed.
+    let mut dir_counts: std::collections::BTreeMap<(usize, usize), i32> =
+        std::collections::BTreeMap::new();
     for fi in cap_faces {
         let fv = &mesh.faces[fi].verts;
         let k = fv.len();

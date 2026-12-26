@@ -373,3 +373,36 @@ bisected = box(20, 20, 4) | imprint([(-10, 0, 2), (10, 0, 2)])
     let glb_lab = write_glb_bytes(labeled, true).expect("glb labeled");
     assert_eq!(&glb_lab[..4], b"glTF");
 }
+
+/// Mesh output must repeat exactly: every `HashMap` has its own seed, so any order leaking from
+/// one shows up as a different vertex or face order between two evaluations in one process.
+#[test]
+fn text_imprint_mesh_is_identical_on_every_evaluation() {
+    // `inside` keeps the text within the face; `clipped` runs it over the face's boundary edges.
+    let script = r#"
+inside = box(120, 40, 10) | imprint(text("PART 01", height=12), faces=top)
+clipped = box(40, 8, 10) | imprint(text("PART 01", height=12), faces=top)
+"#;
+    let eval = || {
+        let mut s = Scene::new();
+        s.strict_manifold = true;
+        eval_script(&mut s, Dialect::Pipe, script).expect("imprint eval");
+        ["inside", "clipped"].map(|name| {
+            let mesh = s.get_part(name).expect(name);
+            let faces: Vec<_> = mesh
+                .faces
+                .iter()
+                .map(|f| (f.verts.clone(), f.tags.clone(), f.surface))
+                .collect();
+            (mesh.verts.clone(), faces)
+        })
+    };
+
+    let first = eval();
+    for run in 1..5 {
+        for (name, (a, b)) in ["inside", "clipped"].iter().zip(first.iter().zip(&eval())) {
+            assert!(a.0 == b.0, "{name}: vertex order changed on run {run}");
+            assert!(a.1 == b.1, "{name}: faces changed on run {run}");
+        }
+    }
+}
