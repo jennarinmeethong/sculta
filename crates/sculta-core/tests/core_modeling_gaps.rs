@@ -525,3 +525,76 @@ f 4 1 5 8
         "repaired conversion should be watertight: {rep_fixed:?}"
     );
 }
+
+/// Two holes that share one vertex must be capped the same way on every call.
+#[test]
+fn repair_mesh_fills_touching_holes_repeatably() {
+    let mut slab = PolyMesh::new();
+    for z in [0.0, 1.0] {
+        for y in 0..5 {
+            for x in 0..5 {
+                slab.add_vert(Vec3::new(f64::from(x), f64::from(y), z));
+            }
+        }
+    }
+    let at = |x: usize, y: usize, top: usize| top * 25 + y * 5 + x;
+    for y in 0..4 {
+        for x in 0..4 {
+            slab.add_face(
+                vec![
+                    at(x, y, 0),
+                    at(x, y + 1, 0),
+                    at(x + 1, y + 1, 0),
+                    at(x + 1, y, 0),
+                ],
+                0,
+                None,
+            );
+            // The missing top cells (1, 1) and (2, 2) share the vertex (2, 2).
+            if (x, y) != (1, 1) && (x, y) != (2, 2) {
+                slab.add_face(
+                    vec![
+                        at(x, y, 1),
+                        at(x + 1, y, 1),
+                        at(x + 1, y + 1, 1),
+                        at(x, y + 1, 1),
+                    ],
+                    0,
+                    None,
+                );
+            }
+        }
+    }
+    for i in 0..4 {
+        for (a, b) in [
+            ((i, 0), (i + 1, 0)),
+            ((4, i), (4, i + 1)),
+            ((i + 1, 4), (i, 4)),
+            ((0, i + 1), (0, i)),
+        ] {
+            slab.add_face(
+                vec![
+                    at(a.0, a.1, 0),
+                    at(b.0, b.1, 0),
+                    at(b.0, b.1, 1),
+                    at(a.0, a.1, 1),
+                ],
+                0,
+                None,
+            );
+        }
+    }
+
+    let run = || {
+        let (mesh, report) = repair_mesh(&slab, &RepairOptions::default());
+        assert_eq!(report.boundary_before, 8);
+        assert!(report.watertight_after, "{report:?}");
+        assert!((MeshInvariants::compute(&mesh).signed_volume - 16.0).abs() < 1e-9);
+        let faces: Vec<Vec<usize>> = mesh.faces.iter().map(|f| f.verts.to_vec()).collect();
+        (mesh.verts, faces)
+    };
+    let first = run();
+    for _ in 0..32 {
+        assert!(run() == first, "repair_mesh output changed between calls");
+    }
+}

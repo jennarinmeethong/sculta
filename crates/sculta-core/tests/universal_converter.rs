@@ -1163,3 +1163,29 @@ Connections:  {
         fbx_inv.size
     );
 }
+
+/// Without a resolvable POSITION input the importer guesses the first source in
+/// the file, never a random one.
+#[test]
+fn dae_without_position_source_uses_first_source_in_file() {
+    let dae = br##"<?xml version="1.0"?>
+<COLLADA version="1.4.1"><asset><up_axis>Z_UP</up_axis></asset>
+<library_geometries><geometry id="g" name="g"><mesh>
+<source id="pos"><float_array id="pa" count="9">0 0 0 5 0 0 0 5 0</float_array></source>
+<source id="nrm"><float_array id="na" count="9">0 0 1 1 0 1 0 1 1</float_array></source>
+<source id="col"><float_array id="ca" count="9">1 0 0 0 1 0 0 0 1</float_array></source>
+<vertices id="v"><input semantic="POSITION" source="#missing"/></vertices>
+<triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+</mesh></geometry></library_geometries></COLLADA>"##;
+    for _ in 0..32 {
+        let (_, _, parts) = sculta_core::import::read_dae_parts(dae).expect("read dae");
+        assert_eq!(
+            parts[0].1.verts,
+            [
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(5.0, 0.0, 0.0),
+                Vec3::new(0.0, 5.0, 0.0)
+            ]
+        );
+    }
+}

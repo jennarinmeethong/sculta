@@ -430,6 +430,11 @@ pub fn repair_mesh(mesh: &PolyMesh, opts: &RepairOptions) -> (PolyMesh, RepairRe
                 cap_next.entry(v).or_default().push(u);
             }
         }
+        // `he_counts` has random order. Sort, so that a vertex shared by two holes
+        // always continues along the same edge.
+        for outs in cap_next.values_mut() {
+            outs.sort_unstable();
+        }
 
         let mut used_he: HashSet<(usize, usize)> = HashSet::new();
         let mut start_keys: Vec<usize> = cap_next.keys().copied().collect();
