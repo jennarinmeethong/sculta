@@ -32,8 +32,8 @@ Every claim in this document is explicitly attributed to one of three evidence t
 
 | Artifact | Path | Exact Size | Notes / Isolation Status |
 |---|---|---:|---|
-| Core CLI binary | `target/release/sculta` | `7,489,136 B` Linux / `8,696,320 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
-| Core MCP binary | `target/release/sculta-mcp` | `7,304,400 B` Linux / `8,485,888 B` Windows | **4 tools**, `1343` `o200k_base` tokens (`< 1400` cap) |
+| Core CLI binary | `target/release/sculta` | `7,489,136 B` Linux / `8,695,296 B` Windows | **0 extra bytes** from `sculta-print` or `research/` |
+| Core MCP binary | `target/release/sculta-mcp` | `7,304,400 B` Linux / `8,484,864 B` Windows | **4 tools**, `1343` `o200k_base` tokens (`< 1400` cap) |
 | Core WASM bundle | `wasm/sculta.wasm` | `3,041,778 B` (`2,970.49 KB`) | **0 extra bytes** from `sculta-print` or `research/` |
 | Opt-in Print binary | `target/release/sculta-print` | `9,028,608 B` Windows (Linux not re-measured) | Standalone CLI + opt-in `--mcp` (`512` `o200k_base` tokens) |
 | RAG SQLite Index | `research/rag/sculta_print_kb.sqlite` | `1,802,240 B` (`1.7188 MiB`) | `448` chunks, FTS5 + IDF vocab, read-only queryable |
