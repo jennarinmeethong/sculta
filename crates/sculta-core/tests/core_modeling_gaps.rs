@@ -526,20 +526,19 @@ f 4 1 5 8
     );
 }
 
-/// Two holes that share one vertex must be capped the same way on every call.
-#[test]
-fn repair_mesh_fills_touching_holes_repeatably() {
+/// An `n` x `n` x 1 slab of quads without the listed top cells.
+fn slab_without_top_cells(n: usize, missing: &[(usize, usize)]) -> PolyMesh {
     let mut slab = PolyMesh::new();
     for z in [0.0, 1.0] {
-        for y in 0..5 {
-            for x in 0..5 {
-                slab.add_vert(Vec3::new(f64::from(x), f64::from(y), z));
+        for y in 0..=n {
+            for x in 0..=n {
+                slab.add_vert(Vec3::new(x as f64, y as f64, z));
             }
         }
     }
-    let at = |x: usize, y: usize, top: usize| top * 25 + y * 5 + x;
-    for y in 0..4 {
-        for x in 0..4 {
+    let at = |x: usize, y: usize, top: usize| (top * (n + 1) + y) * (n + 1) + x;
+    for y in 0..n {
+        for x in 0..n {
             slab.add_face(
                 vec![
                     at(x, y, 0),
@@ -550,8 +549,7 @@ fn repair_mesh_fills_touching_holes_repeatably() {
                 0,
                 None,
             );
-            // The missing top cells (1, 1) and (2, 2) share the vertex (2, 2).
-            if (x, y) != (1, 1) && (x, y) != (2, 2) {
+            if !missing.contains(&(x, y)) {
                 slab.add_face(
                     vec![
                         at(x, y, 1),
@@ -565,11 +563,11 @@ fn repair_mesh_fills_touching_holes_repeatably() {
             }
         }
     }
-    for i in 0..4 {
+    for i in 0..n {
         for (a, b) in [
             ((i, 0), (i + 1, 0)),
-            ((4, i), (4, i + 1)),
-            ((i + 1, 4), (i, 4)),
+            ((n, i), (n, i + 1)),
+            ((i + 1, n), (i, n)),
             ((0, i + 1), (0, i)),
         ] {
             slab.add_face(
@@ -585,6 +583,14 @@ fn repair_mesh_fills_touching_holes_repeatably() {
         }
     }
 
+    slab
+}
+
+/// Two holes that share one vertex must be capped the same way on every call.
+#[test]
+fn repair_mesh_fills_touching_holes_repeatably() {
+    // The missing cells share the vertex (2, 2).
+    let slab = slab_without_top_cells(4, &[(1, 1), (2, 2)]);
     let run = || {
         let (mesh, report) = repair_mesh(&slab, &RepairOptions::default());
         assert_eq!(report.boundary_before, 8);
@@ -597,4 +603,133 @@ fn repair_mesh_fills_touching_holes_repeatably() {
     for _ in 0..32 {
         assert!(run() == first, "repair_mesh output changed between calls");
     }
+}
+
+/// Step a linear congruential generator and return a number below `bound`.
+fn next_below(seed: &mut u64, bound: usize) -> usize {
+    *seed = seed
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    (*seed >> 33) as usize % bound
+}
+
+/// Repair the slab with shuffled vertex indices. True if the caps close exactly
+/// `holes` holes and restore the volume and the area of the full slab.
+fn repairs_shuffled_slab(
+    n: usize,
+    missing: &[(usize, usize)],
+    holes: usize,
+    seed: &mut u64,
+) -> bool {
+    let slab = slab_without_top_cells(n, missing);
+    // Fisher-Yates shuffle: `order[old]` is the new index.
+    let mut order: Vec<usize> = (0..slab.verts.len()).collect();
+    for i in (1..order.len()).rev() {
+        order.swap(i, next_below(seed, i + 1));
+    }
+    let mut shuffled = slab.clone();
+    for (old, &new) in order.iter().enumerate() {
+        shuffled.verts[new] = slab.verts[old];
+    }
+    for face in &mut shuffled.faces {
+        for v in &mut face.verts {
+            *v = order[*v];
+        }
+    }
+
+    let (mesh, report) = repair_mesh(&shuffled, &RepairOptions::default());
+    let volume = MeshInvariants::compute(&mesh).signed_volume;
+    let area: f64 = (0..mesh.faces.len())
+        .flat_map(|fi| mesh.triangulate_face(fi))
+        .map(|[a, b, c]| {
+            let (a, b, c) = (mesh.verts[a], mesh.verts[b], mesh.verts[c]);
+            (b - a).cross(c - a).len() * 0.5
+        })
+        .sum();
+    report.watertight_after
+        && report.holes_filled == holes
+        && (volume - (n * n) as f64).abs() < 1e-9
+        && (area - (2 * n * n + 4 * n) as f64).abs() < 1e-9
+}
+
+/// The cap of touching holes must not depend on how the vertices are numbered.
+#[test]
+fn repair_mesh_fills_touching_holes_for_any_vertex_order() {
+    let ring = [(2, 1), (3, 1), (1, 2), (3, 2), (1, 3), (2, 3), (3, 3)];
+    for (n, missing, holes) in [
+        // Two holes that share one vertex, then a chain of three holes.
+        (4, &[(1, 1), (2, 2)][..], 2),
+        (4, &[(0, 0), (1, 1), (2, 2)][..], 3),
+        // One hole around the cell (2, 2), which touches the rim at one vertex.
+        (5, &ring[..], 1),
+    ] {
+        let mut seed = 1u64;
+        let failed = (0..500)
+            .filter(|_| !repairs_shuffled_slab(n, missing, holes, &mut seed))
+            .count();
+        assert_eq!(failed, 0, "of 500 vertex orders with holes {missing:?}");
+    }
+}
+
+/// Mark the cells that `start` reaches through cells with the same `gone` value.
+fn flood(gone: &[[bool; 6]; 6], start: (usize, usize), diagonal: bool, seen: &mut [[bool; 6]; 6]) {
+    let mut stack = vec![start];
+    while let Some((x, y)) = stack.pop() {
+        if seen[y][x] {
+            continue;
+        }
+        seen[y][x] = true;
+        for ny in y.saturating_sub(1)..=(y + 1).min(5) {
+            for nx in x.saturating_sub(1)..=(x + 1).min(5) {
+                if gone[ny][nx] == gone[y][x] && (diagonal || nx == x || ny == y) {
+                    stack.push((nx, ny));
+                }
+            }
+        }
+    }
+}
+
+/// Random hole shapes, with many holes and islands that touch at single vertices.
+#[test]
+fn repair_mesh_fills_random_touching_holes() {
+    let mut seed = 1u64;
+    let mut tried = 0;
+    let mut failed = Vec::new();
+    while tried < 2000 {
+        let mut gone = [[false; 6]; 6];
+        let mut missing = Vec::new();
+        let density = 1 + next_below(&mut seed, 6);
+        // The outer cells stay, so every island must hang on them.
+        for (y, row) in gone.iter_mut().enumerate().take(5).skip(1) {
+            for (x, cell) in row.iter_mut().enumerate().take(5).skip(1) {
+                *cell = next_below(&mut seed, 8) < density;
+                if *cell {
+                    missing.push((x, y));
+                }
+            }
+        }
+        // A loose island needs a cap with a hole in it, which is not supported.
+        let mut seen = [[false; 6]; 6];
+        flood(&gone, (0, 0), true, &mut seen);
+        if missing.is_empty() || (0..36).any(|i| !gone[i / 6][i % 6] && !seen[i / 6][i % 6]) {
+            continue;
+        }
+        let mut holes = 0;
+        for &(x, y) in &missing {
+            if !seen[y][x] {
+                holes += 1;
+                flood(&gone, (x, y), false, &mut seen);
+            }
+        }
+        tried += 1;
+        if !repairs_shuffled_slab(6, &missing, holes, &mut seed) {
+            failed.push(missing);
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "{} of {tried} shapes, first {:?}",
+        failed.len(),
+        failed[0]
+    );
 }
