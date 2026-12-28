@@ -430,6 +430,23 @@ pub fn repair_mesh(mesh: &PolyMesh, opts: &RepairOptions) -> (PolyMesh, RepairRe
                 cap_next.entry(v).or_default().push(u);
             }
         }
+        // `he_counts` has random order, so sort each list.
+        let mut shared_vertex = false;
+        for outs in cap_next.values_mut() {
+            outs.sort_unstable();
+            shared_vertex |= outs.len() > 1;
+        }
+        // Vertex normals, needed only where the boundary passes a vertex more than once.
+        let mut normals: Vec<Vec3> = Vec::new();
+        if shared_vertex {
+            normals.resize(out.verts.len(), Vec3::ZERO);
+            for (fi, f) in out.faces.iter().enumerate() {
+                let normal = out.face_normal(fi);
+                for &v in &f.verts {
+                    normals[v] += normal;
+                }
+            }
+        }
 
         let mut used_he: HashSet<(usize, usize)> = HashSet::new();
         let mut start_keys: Vec<usize> = cap_next.keys().copied().collect();
@@ -449,24 +466,38 @@ pub fn repair_mesh(mesh: &PolyMesh, opts: &RepairOptions) -> (PolyMesh, RepairRe
                 let mut steps = 0usize;
                 while steps < 4096 {
                     steps += 1;
-                    if cur == start {
+                    let Some(cands) = cap_next.get(&cur) else {
+                        break;
+                    };
+                    // The loop may pass `start` and go on. It closes at its first edge.
+                    let is_first = |nv: usize| cur == start && nv == first_to;
+                    let prev = loop_vs[loop_vs.len() - 1];
+                    let mut next_v = None;
+                    let mut best_turn = f64::INFINITY;
+                    for &nv in cands {
+                        if used_he.contains(&(cur, nv)) && !is_first(nv) {
+                            continue;
+                        }
+                        let turn = if cands.len() > 1 {
+                            clockwise_turn(&out.verts, normals[cur], prev, cur, nv)
+                        } else {
+                            0.0
+                        };
+                        if turn < best_turn {
+                            best_turn = turn;
+                            next_v = Some(nv);
+                        }
+                    }
+                    let Some(nv) = next_v else {
+                        break;
+                    };
+                    if is_first(nv) {
                         closed = true;
                         break;
                     }
                     loop_vs.push(cur);
-                    let Some(cands) = cap_next.get(&cur) else {
-                        break;
-                    };
-                    let next_v = cands
-                        .iter()
-                        .copied()
-                        .find(|&nv| !used_he.contains(&(cur, nv)));
-                    if let Some(nv) = next_v {
-                        used_he.insert((cur, nv));
-                        cur = nv;
-                    } else {
-                        break;
-                    }
+                    used_he.insert((cur, nv));
+                    cur = nv;
                 }
                 if closed && loop_vs.len() >= 3 {
                     let tris = ear_clip_hole_3d(&out.verts, &loop_vs, &blocked_edges);
@@ -513,6 +544,23 @@ pub fn repair_mesh(mesh: &PolyMesh, opts: &RepairOptions) -> (PolyMesh, RepairRe
     rep.non_manifold_after = after.non_manifold_edges;
     rep.boundary_after = after.boundary_edges;
     (out, rep)
+}
+
+/// Clockwise angle around `normal` from the edge `at -> prev` to the edge `at -> next`.
+///
+/// Where boundary loops share a vertex, the smallest turn stays in the gap that the
+/// trace came along, so it neither enters another hole nor cuts off part of this one.
+fn clockwise_turn(verts: &[Vec3], normal: Vec3, prev: usize, at: usize, next: usize) -> f64 {
+    let n = normal.normalized();
+    let from = verts[prev] - verts[at];
+    let to = verts[next] - verts[at];
+    let x_ax = from - n * from.dot(n);
+    let turn = -to.dot(n.cross(x_ax)).atan2(to.dot(x_ax));
+    if turn < 0.0 {
+        turn + std::f64::consts::TAU
+    } else {
+        turn
+    }
 }
 
 /// Triangulate a 3D hole boundary loop by projecting onto its Newell best-fit plane
