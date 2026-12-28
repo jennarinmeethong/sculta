@@ -5579,10 +5579,10 @@ pub fn extract_mesh_imprint_segments(mesh: &PolyMesh) -> Result<Vec<Seg2D>, Stri
         return Err("imprint: source mesh has no horizontal cap faces to project".into());
     }
 
-    // Ordered map: the iteration below sets the segment order, and with it the output vertex and
-    // triangle order, so it must not depend on a per-process hash seed.
-    let mut dir_counts: std::collections::BTreeMap<(usize, usize), i32> =
-        std::collections::BTreeMap::new();
+    let mut dir_counts: HashMap<(usize, usize), i32> = HashMap::new();
+    // Edges in face order. This order sets the output vertex and triangle order, so the segments
+    // below follow it and not the map, whose order depends on a per-process hash seed.
+    let mut edges: Vec<(usize, usize)> = Vec::new();
     for fi in cap_faces {
         let fv = &mesh.faces[fi].verts;
         let k = fv.len();
@@ -5594,6 +5594,7 @@ pub fn extract_mesh_imprint_segments(mesh: &PolyMesh) -> Result<Vec<Seg2D>, Stri
             if u == v {
                 continue;
             }
+            edges.push((u, v));
             if let Some(c) = dir_counts.get_mut(&(v, u)) {
                 *c -= 1;
                 if *c == 0 {
@@ -5605,14 +5606,16 @@ pub fn extract_mesh_imprint_segments(mesh: &PolyMesh) -> Result<Vec<Seg2D>, Stri
         }
     }
 
+    // Edges still in the map are the boundary: a count that reaches zero is removed above.
     let mut segs: Vec<((f64, f64), (f64, f64))> = Vec::with_capacity(dir_counts.len());
-    for ((u, v), count) in dir_counts {
-        if count > 0 {
-            let a = pts_2d[u];
-            let b = pts_2d[v];
-            if (b.0 - a.0).hypot(b.1 - a.1) > 1e-9 {
-                segs.push((a, b));
-            }
+    for (u, v) in edges {
+        if dir_counts.remove(&(u, v)).is_none() {
+            continue;
+        }
+        let a = pts_2d[u];
+        let b = pts_2d[v];
+        if (b.0 - a.0).hypot(b.1 - a.1) > 1e-9 {
+            segs.push((a, b));
         }
     }
     if segs.is_empty() {
@@ -6876,7 +6879,7 @@ pub fn convex_hull_points(points: &[Vec3], op_id: u32) -> Result<PolyMesh, Strin
     // 2. Incremental insertion with exact horizon-edge extraction.
     let plane_eps = 1e-8 * scale;
     let mut visible = Vec::new();
-    let mut edge_counts: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut edges: Vec<(usize, usize)> = Vec::new();
     for (pi, &p) in pts.iter().enumerate() {
         if pi == i0 || pi == i1 || pi == i2 || pi == i3 {
             continue;
@@ -6890,17 +6893,20 @@ pub fn convex_hull_points(points: &[Vec3], op_id: u32) -> Result<PolyMesh, Strin
         if visible.is_empty() {
             continue;
         }
-        edge_counts.clear();
+        edges.clear();
         for &fi in &visible {
             let [a, b, c] = faces[fi].0;
-            *edge_counts.entry((a, b)).or_insert(0) += 1;
-            *edge_counts.entry((b, c)).or_insert(0) += 1;
-            *edge_counts.entry((c, a)).or_insert(0) += 1;
+            edges.extend([(a, b), (b, c), (c, a)]);
         }
+        // Sorted, not hashed: this order sets the output face and vertex order, so it must not
+        // depend on a per-process hash seed.
+        edges.sort_unstable();
         let mut horizon: Vec<(usize, usize)> = Vec::new();
-        for (&(u, v), &cnt) in &edge_counts {
-            if cnt == 1 && !edge_counts.contains_key(&(v, u)) {
-                horizon.push((u, v));
+        for same in edges.chunk_by(|x, y| x == y) {
+            if let [(u, v)] = *same {
+                if edges.binary_search(&(v, u)).is_err() {
+                    horizon.push((u, v));
+                }
             }
         }
         if horizon.is_empty() {

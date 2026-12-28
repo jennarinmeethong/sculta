@@ -38,8 +38,8 @@ _BASELINE_SIZES_LINUX = {
     "wasm": 3041778,
 }
 _BASELINE_SIZES_WINDOWS = {
-    "sculta": 8696320,
-    "sculta-mcp": 8485888,
+    "sculta": 8695296,
+    "sculta-mcp": 8484864,
     "wasm": 3041778,
 }
 BASELINE_SIZES = _BASELINE_SIZES_WINDOWS if platform.system() == "Windows" else _BASELINE_SIZES_LINUX

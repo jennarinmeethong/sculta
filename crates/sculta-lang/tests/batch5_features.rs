@@ -406,3 +406,32 @@ clipped = box(40, 8, 10) | imprint(text("PART 01", height=12), faces=top)
         }
     }
 }
+
+/// Same check for `hull()`: the horizon edges of each inserted point set the face order.
+#[test]
+fn hull_mesh_is_identical_on_every_evaluation() {
+    let script = r#"
+a = cyl(0.5, 1.0, segs=24, at=(-1.5, 0, 0))
+b = cyl(0.5, 1.0, segs=24, at=(1.5, 0, 0))
+h = hull(a, b)
+"#;
+    let eval = || {
+        let mut s = Scene::new();
+        s.strict_manifold = true;
+        eval_script(&mut s, Dialect::Pipe, script).expect("hull eval");
+        let mesh = s.get_part("h").expect("h");
+        let faces: Vec<_> = mesh
+            .faces
+            .iter()
+            .map(|f| (f.verts.clone(), f.tags.clone(), f.surface))
+            .collect();
+        (mesh.verts.clone(), faces)
+    };
+
+    let first = eval();
+    for run in 1..5 {
+        let next = eval();
+        assert!(first.0 == next.0, "vertex order changed on run {run}");
+        assert!(first.1 == next.1, "faces changed on run {run}");
+    }
+}
