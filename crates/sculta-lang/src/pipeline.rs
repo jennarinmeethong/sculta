@@ -80,7 +80,7 @@ type ParsedCallArgs = (Vec<Val>, KwArgs, ArgNames);
 type TrackedPipeVal = (Val, Option<(bool, bool)>, CachedChecks, bool);
 
 #[derive(Debug, Clone, PartialEq)]
-enum Tok {
+pub(crate) enum Tok {
     Ident(String),
     Num(f64),
     Str(String),
@@ -144,7 +144,7 @@ impl Tok {
     }
 }
 
-fn tokenize(src: &str) -> Result<Vec<(Tok, usize)>, String> {
+pub(crate) fn tokenize(src: &str) -> Result<Vec<(Tok, usize)>, String> {
     let bytes = src.as_bytes();
     let len = bytes.len();
     let mut out = Vec::with_capacity(len / 4 + 8);
@@ -675,7 +675,7 @@ impl Val {
     }
 }
 
-const MAX_PARSE_DEPTH: usize = 128;
+pub(crate) const MAX_PARSE_DEPTH: usize = 128;
 const MAX_BATCH_POINTS: usize = 512;
 
 /// Every item of a non-empty list as a mesh (a list piped or passed where a mesh is expected).
@@ -1422,11 +1422,11 @@ fn attach_topic_usage_hint(name: &str, err: String) -> String {
     err
 }
 
-fn is_reserved_constant(name: &str) -> bool {
+pub(crate) fn is_reserved_constant(name: &str) -> bool {
     matches!(name, "true" | "True" | "false" | "False" | "pi" | "PI")
 }
 
-fn is_bare_selector_kw(id: &str) -> bool {
+pub(crate) fn is_bare_selector_kw(id: &str) -> bool {
     matches!(
         id,
         "vertical"
