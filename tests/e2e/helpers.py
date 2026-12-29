@@ -31,10 +31,10 @@ CRATES_DIR = REPO_ROOT / "crates"
 
 # Exact release-binary byte pins are platform-specific (and drift with code changes);
 # the wasm blob is deterministic across platforms. Non-Windows falls back to Linux pins.
-# Linux pins: rust:1-bookworm image (rustc 1.101.0), `cargo build --locked --release`.
+# Linux pins: rust:1.101.0-bookworm image, `cargo build --locked --release`.
 _BASELINE_SIZES_LINUX = {
-    "sculta": 7489136,
-    "sculta-mcp": 7304400,
+    "sculta": 7489992,
+    "sculta-mcp": 7305272,
     "wasm": 3041778,
 }
 _BASELINE_SIZES_WINDOWS = {
