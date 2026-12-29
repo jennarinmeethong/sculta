@@ -12,6 +12,7 @@ Core analytic B-Rep STEP AP214 **export** remains built into `sculta-core` (`scu
 | `fits` | ISO 286-1/2 hole/shaft tolerance & clearance/transition/interference fit calculator (`1..500 mm`, `IT5..IT11`) plus built-in ISO metric fastener hardware table (`M2`..`M12` clearance holes, tap drills, SHCS counterbores, and hex nut pockets). |
 | `params` | Bidirectional parametric schema extraction for `.sculta` scripts (turns top-level scalar declarations + optional `# [min..max, step=s] unit: Label` comments into slider specs, bounded override evaluation, and variant drift diffs). |
 | `deps` | Dependency graph of a `.sculta` script without evaluating it: what a parameter affects, names read before they are assigned, and cycles (`a = b + 1`, `b = a + 1`). Library API only. |
+| `model` | Parametric model documents (JSON): a script with its sketches, face references and named variants, rebuilt as one unit. Library API only. |
 | `spatial` | Point-at-the-part analytic surface probing (`Plane`, `Cylinder` bore/boss diameter & axis, `Cone`, `Sphere`, `Torus`) and persistent Named Spot anchor verification (`on_surface` / `drifted` / `detached`) across parametric rebuilds. |
 
 ---
@@ -48,6 +49,38 @@ sculta-cad params flange.sculta --set width=80 --set bore_r=10 --out flange_v2.s
 # Probe the exact analytic surface (plane vs cylindrical bore diameter) at a 3D point
 sculta-cad probe bracket.sculta --point 7.9,0,0 --json
 ```
+
+### Parametric model documents
+
+A JSON document keeps a script together with its sketches, the faces it relies on and its variants:
+
+```json
+{
+  "schema_version": "1",
+  "script": "plate.sculta",
+  "sketches": { "sk": {
+    "entities": [ { "kind": "point", "id": "hole", "x": 0, "y": 0 } ],
+    "constraints": [
+      { "kind": "fix_x", "name": "from_edge", "target": { "entity": "hole" }, "value": "width/2 - edge" },
+      { "kind": "fix_y", "name": "middle", "target": { "entity": "hole" }, "value": 0 }
+    ]
+  } },
+  "references": [ { "id": "top", "part": "plate", "expected_normal": [0, 0, 1],
+    "anchor": [0, 0, "thick/2"], "anchor_tol": 0.01, "dependent_features": ["boss"] } ],
+  "variants": { "wide": { "width": 80 } }
+}
+```
+
+```rust
+let model = sculta_cad::Model::load(Path::new("plate.json"), &[])?;
+let build = model.regenerate(Some("wide"), &BTreeMap::new())?;
+build.export(Path::new("plate.step"), "iso", 512)?;
+```
+
+- The script reads sketch results as scalars named `<sketch>_<entity>_<field>`: `sk_hole_x`, `sk_hole_y`, `_r` for circles, `_w` and `_h` for rectangles.
+- Numbers may be expressions. Sketches can use parameters written as plain numbers in the script (`width = 60`); references can use every scalar of the finished scene.
+- A conflicting sketch, or a referenced face that is missing, split or ambiguous, is an error. Then there is no scene and no file is written.
+- A sketch with free degrees of freedom is allowed; check `degrees_of_freedom` in `build.sketches`.
 
 ### Opt-In MCP Server (`sculta-cad --mcp`)
 

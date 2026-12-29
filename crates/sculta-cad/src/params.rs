@@ -216,24 +216,20 @@ pub fn apply_param_overrides(
         by_line.insert(spec.line, (spec.name.clone(), val));
     }
 
-    let mut out_lines = Vec::new();
-    for (idx, raw_line) in script.lines().enumerate() {
-        let line_no = idx + 1;
-        if let Some((name, val)) = by_line.get(&line_no) {
-            let (_, comment) = split_line_comment(raw_line);
-            let formatted_val = format_scalar(*val);
-            if let Some(c) = comment {
-                out_lines.push(format!("{name} = {formatted_val}  # {c}"));
-            } else {
-                out_lines.push(format!("{name} = {formatted_val}"));
-            }
-        } else {
-            out_lines.push(raw_line.to_string());
+    let mut rewritten = String::with_capacity(script.len());
+    // Keep line endings: text such as a material name may span lines.
+    for (idx, raw_line) in script.split_inclusive('\n').enumerate() {
+        let Some((name, val)) = by_line.get(&(idx + 1)) else {
+            rewritten.push_str(raw_line);
+            continue;
+        };
+        let line = raw_line.trim_end_matches(['\r', '\n']);
+        // `{val}` is the shortest text that reads back as the same number.
+        rewritten.push_str(&format!("{name} = {val}"));
+        if let (_, Some(comment)) = split_line_comment(line) {
+            rewritten.push_str(&format!("  # {comment}"));
         }
-    }
-    let mut rewritten = out_lines.join("\n");
-    if script.ends_with('\n') {
-        rewritten.push('\n');
+        rewritten.push_str(&raw_line[line.len()..]);
     }
     Ok((schema, rewritten))
 }
@@ -261,9 +257,19 @@ pub fn eval_with_params_with_roots(
     let mut scene = Scene::new();
     scene.strict_manifold = strict_manifold;
     scene.set_fs_import_roots(roots.to_vec());
-    eval_script(&mut scene, Dialect::Pipe, &rewritten_script).map_err(|err| {
+    eval_explaining_cycles(&mut scene, &rewritten_script)?;
+    Ok(ParamEvalResult {
+        schema,
+        rewritten_script,
+        scene,
+    })
+}
+
+/// Run a complete script in an empty scene; it must produce a part.
+pub(crate) fn eval_explaining_cycles(scene: &mut Scene, script: &str) -> Result<()> {
+    eval_script(scene, Dialect::Pipe, script).map_err(|err| {
         // Evaluation stops at the first unknown name; say so when the names form a cycle.
-        let graph = analyze_dependencies(&rewritten_script).ok();
+        let graph = analyze_dependencies(script).ok();
         match graph.as_ref().and_then(|g| g.first_error()) {
             Some(problem) => CadError::Lang(format!("{err}; {problem}")),
             None => CadError::Lang(err),
@@ -274,11 +280,7 @@ pub fn eval_with_params_with_roots(
             "Sculta-Pipe script produced no parts".into(),
         ));
     }
-    Ok(ParamEvalResult {
-        schema,
-        rewritten_script,
-        scene,
-    })
+    Ok(())
 }
 
 /// Compare two named parameter sets (e.g. a saved preset vs current values) and return
@@ -422,14 +424,5 @@ fn infer_default_range(v: f64) -> (f64, f64, f64) {
         (-span * 3.0, span * 3.0, if is_int { 1.0 } else { 0.5 })
     } else {
         (-10.0, 10.0, 0.5)
-    }
-}
-
-fn format_scalar(v: f64) -> String {
-    if (v - v.round()).abs() < 1e-9 && v.abs() < 1e12 {
-        format!("{}", v.round() as i64)
-    } else {
-        let s = format!("{v:.6}");
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
     }
 }
