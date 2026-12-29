@@ -6,6 +6,7 @@ pub mod deps;
 pub mod fits;
 pub mod joints;
 pub mod mcp;
+pub mod model;
 pub mod nurbs;
 pub mod params;
 pub mod sketch_solver;
@@ -26,6 +27,7 @@ pub use fits::{
 pub use joints::{
     evaluate_joint_motion, place_by_joint, JointFrame, JointKind, JointMotionReport, JointSpec,
 };
+pub use model::{Model, ModelBuild, ModelDocument, ModelReference, MODEL_SCHEMA_VERSION};
 pub use nurbs::{NurbsSurface, NurbsTessOptions};
 pub use params::{
     apply_param_overrides, diff_params, eval_with_params, eval_with_params_with_roots,
@@ -63,6 +65,8 @@ pub enum CadError {
     Nurbs(String),
     #[error("invalid CNC profile or option: {0}")]
     InvalidOption(String),
+    #[error("parametric model error: {0}")]
+    InvalidModel(String),
     #[error("ISO 286 fit error: {0}")]
     InvalidFit(String),
     #[error("invalid or empty geometry: {0}")]
