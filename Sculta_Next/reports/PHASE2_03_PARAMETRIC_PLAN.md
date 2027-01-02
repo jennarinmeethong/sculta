@@ -1,6 +1,6 @@
 # แผน Phase 2 — 03 parametric
 
-วันที่: 2026-12-26 | ฐาน: `f83f6d2` (`main`, รวม upstream v0.5.1) | สถานะ: **อนุมัติแล้ว 26 ธ.ค.; PR 1–3 เสร็จ ดู `PHASE2_03_PR1_REPORT.md`, `PHASE2_03_PR2_REPORT.md` และ `PHASE2_03_PR3_REPORT.md`**
+วันที่: 2026-12-26 | ฐาน: `f83f6d2` (`main`, รวม upstream v0.5.1) | สถานะ: **อนุมัติแล้ว 26 ธ.ค.; PR 1–4 เสร็จ ดู `PHASE2_03_PR1_REPORT.md` ถึง `PHASE2_03_PR4_REPORT.md`**
 
 ## สรุป
 - upstream v0.5.x มีชิ้นส่วนหลักแล้ว: ตัวแก้ sketch, การอ้างอิงหน้า, parameter และ cache ของ operation งานนี้จึงเป็นการ **แก้จุดที่ผิดแบบเงียบ แล้วเชื่อมชิ้นส่วนเข้าด้วยกัน** ไม่ใช่สร้างใหม่

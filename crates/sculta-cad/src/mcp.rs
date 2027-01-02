@@ -1,15 +1,19 @@
 //! Opt-in JSON-RPC 2.0 stdio MCP server for `sculta-cad`.
 //!
-//! Exposes 6 focused mechanical CAD tools without touching `sculta-mcp`'s core token budget:
+//! Exposes 9 focused mechanical CAD tools without touching `sculta-mcp`'s core token budget:
 //! - `cad_inspect_step`: Inspect STEP AP203/AP214/AP242 schema, units, assembly tree, colors, surfaces.
 //! - `cad_import_step`: Import a STEP file into Sculta geometry and optionally export `.glb`/`.png`/`.svg`/`.3mf`/`.stl`/`.step`.
 //! - `cad_cnc_check`: Run 6 deterministic subtractive CNC DFM checks powered by `AnalyticSurface`.
 //! - `cad_iso_fit`: Compute ISO 286-1/2 hole/shaft tolerances & clearance/transition/interference fits, or look up ISO metric fasteners (`M2`..`M12`).
 //! - `cad_params`: Extract bidirectional parametric slider schema from a `.sculta` script, apply bounded overrides, check drift, and optionally re-export.
 //! - `cad_probe`: Point-at-the-part analytic surface classification (`Plane`, `Cylinder` Ø, `Cone`, `Sphere`, `Torus`) and Named Spot anchor rebuild verification.
+//! - `cad_solve_sketch`: Solve a dimensioned 2D sketch.
+//! - `cad_resolve_workplane`: Resolve face-attached workplane references.
+//! - `cad_model`: Rebuild a parametric model document, check its references, and optionally export it.
 
 use crate::cnc_dfm::{audit_cnc_mesh, audit_cnc_scene, CncMachine, CncMaterial, CncOptions};
 use crate::fits::{compute_iso_fit, list_metric_fasteners, lookup_metric_fastener};
+use crate::model::{ModelRequest, OP_CACHE_BYTES};
 use crate::params::{diff_params, eval_with_params_with_roots, extract_params};
 use crate::spatial::{probe_mesh_surface, probe_scene_surface, verify_anchors, NamedAnchor};
 use crate::step_import::{import_step_bytes, inspect_step_bytes};
@@ -143,6 +147,23 @@ pub fn tools_list_json() -> Value {
                     "references": { "type": "array", "description": "Each: id, part, expected_normal, face_tag, anchor_hint (point on the face), anchor_tol (max distance to it; farther is missing), dependent_features", "items": { "type": "object" } }
                 },
                 "required": ["input", "references"]
+            }
+        },
+        {
+            "name": "cad_model",
+            "description": "Rebuild a parametric model document (JSON: .sculta script, sketches, face references, variants) with a variant and/or overrides, and optionally export it. Fails without writing when a sketch conflicts or a referenced face is missing, split or ambiguous. Check degrees_of_freedom: above 0 the sketch is not fully constrained.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path to the .json document" },
+                    "variant": { "type": "string" },
+                    "overrides": { "type": "object", "description": "Applied on top of the variant", "additionalProperties": { "type": "number" } },
+                    "out": { "type": "string", "description": "Optional output path (.glb, .step, .3mf, .stl, .svg, .png)" },
+                    "view": { "type": "string" },
+                    "size": { "type": "integer" }
+                },
+                "required": ["input"],
+                "additionalProperties": false
             }
         }
     ])
@@ -424,6 +445,7 @@ fn dispatch_tool(
         "cad_probe" => tool_probe(args, roots),
         "cad_solve_sketch" => tool_solve_sketch(args),
         "cad_resolve_workplane" => tool_resolve_workplane(args, roots),
+        "cad_model" => tool_model(args, roots),
         other => Err(format!("unknown tool '{other}'")),
     }
 }
@@ -673,6 +695,22 @@ fn tool_resolve_workplane(args: &Value, roots: &[PathBuf]) -> std::result::Resul
     };
     let resolutions = crate::workplane::verify_workplane_references(&scene, &refs);
     serde_json::to_value(json!({ "resolutions": resolutions })).map_err(|e| e.to_string())
+}
+
+fn tool_model(args: &Value, roots: &[PathBuf]) -> std::result::Result<Value, String> {
+    thread_local! {
+        /// Owns the operation cache that `cad_model` calls share.
+        static CACHE: sculta_core::Scene = {
+            let mut scene = sculta_core::Scene::new();
+            scene.enable_op_cache(OP_CACHE_BYTES);
+            scene
+        };
+    }
+    let request: ModelRequest =
+        serde_json::from_value(args.clone()).map_err(|e| format!("invalid arguments: {e}"))?;
+    CACHE
+        .with(|cache| request.run(roots, cache))
+        .map_err(|e| e.to_string())
 }
 
 fn req_str<'a>(args: &'a Value, key: &str) -> std::result::Result<&'a str, String> {

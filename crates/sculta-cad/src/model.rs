@@ -33,7 +33,7 @@ use sculta_core::Scene;
 use sculta_lang::analysis::{statements, ReadKind};
 use sculta_lang::{eval_script, Dialect};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -43,7 +43,7 @@ pub const MODEL_SCHEMA_VERSION: &str = "1";
 /// Limit for the document and for its script, the same as for `include(...)`.
 const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
 /// Meshes kept between rebuilds, the same as in `sculta-mcp`.
-const OP_CACHE_BYTES: usize = 32 << 20;
+pub(crate) const OP_CACHE_BYTES: usize = 32 << 20;
 /// Sketch fields that accept an expression.
 const NUMBER_FIELDS: &[&str] = &[
     "x", "y", "r", "cx", "cy", "w", "h", "value", "axis_x", "axis_y",
@@ -107,6 +107,20 @@ pub struct Model {
     roots: Vec<PathBuf>,
     /// Empty scene that owns the operation cache shared by all rebuilds.
     base: Scene,
+}
+
+/// One rebuild as asked for by the `cad_model` tool or `sculta-cad model`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelRequest {
+    /// Path of the document.
+    pub input: String,
+    pub variant: Option<String>,
+    pub overrides: Option<Scalars>,
+    /// File to export to.
+    pub out: Option<String>,
+    pub view: Option<String>,
+    pub size: Option<usize>,
 }
 
 /// A successful rebuild.
@@ -205,6 +219,13 @@ impl Model {
         })
     }
 
+    /// Keep cached operations in `owner` instead, so that they outlive this model.
+    /// `owner` must have an operation cache; without one, rebuilds are not cached.
+    pub fn with_cache_of(mut self, owner: &Scene) -> Self {
+        self.base = owner.fresh_with_same_cache();
+        self
+    }
+
     pub fn document(&self) -> &ModelDocument {
         &self.document
     }
@@ -218,7 +239,7 @@ impl Model {
             None => Scalars::new(),
             Some(name) => self.document.variants.get(name).cloned().ok_or_else(|| {
                 let known: Vec<&str> = self.document.variants.keys().map(String::as_str).collect();
-                invalid(format!(
+                CadError::InvalidOption(format!(
                     "unknown variant '{name}' (available: {})",
                     if known.is_empty() {
                         "none".into()
@@ -359,7 +380,58 @@ impl Model {
     }
 }
 
+impl ModelRequest {
+    /// Rebuild, export if asked, and describe the result as JSON. Every file read or written
+    /// must be under `roots` (empty = unrestricted). Operations are cached in `cache`.
+    pub fn run(&self, roots: &[PathBuf], cache: &Scene) -> Result<Value> {
+        if let Some(out) = &self.out {
+            check_inside_roots(roots, out, "output path").map_err(invalid)?;
+        }
+        let model = Model::load(Path::new(&self.input), roots)?.with_cache_of(cache);
+        let none = Scalars::new();
+        let overrides = self.overrides.as_ref().unwrap_or(&none);
+        let build = model.regenerate(self.variant.as_deref(), overrides)?;
+        let mut report = build.report();
+        report["variants"] = model.document.variants.keys().cloned().collect();
+        report["exported"] = match &self.out {
+            None => Value::Null,
+            Some(out) => {
+                let view = self.view.as_deref().unwrap_or("iso");
+                let bytes = build.export(Path::new(out), view, self.size.unwrap_or(512))?;
+                json!({ "out": out, "bytes": bytes })
+            }
+        };
+        Ok(report)
+    }
+}
+
 impl ModelBuild {
+    /// The rebuild as JSON, without geometry.
+    pub fn report(&self) -> Value {
+        let sketch = |s: &SketchSolveResult| {
+            json!({
+                "degrees_of_freedom": s.degrees_of_freedom,
+                "redundant_constraints": s.redundant_constraints,
+                "reference_dimensions": s.reference_dimensions,
+            })
+        };
+        let mut references = json!(self.references);
+        for reference in references.as_array_mut().into_iter().flatten() {
+            if let Some(plane) = reference["result"]["workplane"].as_object_mut() {
+                // Long, and only useful together with the mesh.
+                plane.remove("face_indices");
+            }
+        }
+        let sketches: BTreeMap<_, _> = self.sketches.iter().map(|(k, s)| (k, sketch(s))).collect();
+        json!({
+            "schema": self.params,
+            "parts": self.scene.part_names(),
+            "sketches": sketches,
+            "sketch_scalars": self.sketch_scalars,
+            "references": references,
+        })
+    }
+
     /// Export the scene like [`crate::export_scene_to_path`], replacing `out` only once the new
     /// file is complete. Returns the number of bytes written.
     pub fn export(&self, out: &Path, view: &str, size: usize) -> Result<usize> {

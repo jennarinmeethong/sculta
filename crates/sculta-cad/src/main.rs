@@ -7,7 +7,7 @@ use sculta_cad::{
     export_scene_to_path, extract_params, import_step_bytes, inspect_step_bytes,
     list_metric_fasteners, load_cad_conversion, load_cad_path, lookup_metric_fastener, mcp,
     probe_mesh_surface, probe_scene_surface, CadError, CncCheckStatus, CncMachine, CncMaterial,
-    CncOptions, LoadedCadInput, ProbedSurfaceKind,
+    CncOptions, LoadedCadInput, ModelRequest, ProbedSurfaceKind,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -67,6 +67,7 @@ fn print_help() {
            sculta-cad fit <nominal_mm> <hole_band> <shaft_band> [--json]\n\
            sculta-cad hardware [<M2..M12>] [--json]\n\
            sculta-cad params <script.sculta> [--set <name>=<val>]... [--no-bounds] [--out <path>] [--view <v>] [--size <px>] [--json]\n\
+           sculta-cad model <document.json> [--variant <name>] [--set <name>=<val>]... [--out <path>] [--view <v>] [--size <px>] [--json]\n\
            sculta-cad probe <file.(sculta|step|glb|obj|stl)> --point <x,y,z> [--part <name>] [--json]\n\
            sculta-cad --mcp [--root DIR]... [--log FILE]  limit MCP file access / write JSONL session journal\n\
            sculta-cad --version\n\
@@ -119,6 +120,7 @@ fn main() {
         "fit" => cmd_fit(&args[1..]),
         "hardware" => cmd_hardware(&args[1..]),
         "params" => cmd_params(&args[1..]),
+        "model" => cmd_model(&args[1..]),
         "probe" => cmd_probe(&args[1..]),
         other => Err(CliErr::usage(format!(
             "unknown subcommand '{other}' (run `sculta-cad --help`)"
@@ -524,6 +526,18 @@ fn cmd_hardware(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
     Ok(ExitCode::Ok)
 }
 
+/// Read the `<name>=<value>` of a `--set`.
+fn parse_set(arg: Option<&String>) -> std::result::Result<(String, f64), CliErr> {
+    let kv = arg.ok_or_else(|| CliErr::usage("--set requires <name>=<value>"))?;
+    let (k, v) = kv
+        .split_once('=')
+        .ok_or_else(|| CliErr::usage(format!("invalid --set '{kv}' (use name=val)")))?;
+    let val = v
+        .parse::<f64>()
+        .map_err(|_| CliErr::usage(format!("invalid number '{v}' for '{k}'")))?;
+    Ok((k.trim().to_string(), val))
+}
+
 fn cmd_params(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
     let mut input: Option<String> = None;
     let mut overrides = BTreeMap::new();
@@ -539,16 +553,8 @@ fn cmd_params(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
             "--no-bounds" => enforce_bounds = false,
             "--set" => {
                 i += 1;
-                let kv = args
-                    .get(i)
-                    .ok_or_else(|| CliErr::usage("--set requires <name>=<value>"))?;
-                let (k, v) = kv
-                    .split_once('=')
-                    .ok_or_else(|| CliErr::usage(format!("invalid --set '{kv}' (use name=val)")))?;
-                let val = v
-                    .parse::<f64>()
-                    .map_err(|_| CliErr::usage(format!("invalid number '{v}' for '{k}'")))?;
-                overrides.insert(k.trim().to_string(), val);
+                let (name, val) = parse_set(args.get(i))?;
+                overrides.insert(name, val);
             }
             "--out" => {
                 i += 1;
@@ -647,6 +653,85 @@ fn cmd_params(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
         if let Some((out_p, written)) = exported {
             println!("Wrote {out_p} ({written} bytes)");
         }
+    }
+    Ok(ExitCode::Ok)
+}
+
+fn cmd_model(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
+    let mut request = ModelRequest::default();
+    let mut overrides = BTreeMap::new();
+    let mut json_out = false;
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        let mut value = || {
+            let next = rest.next().cloned();
+            next.ok_or_else(|| CliErr::usage(format!("{arg} requires a value")))
+        };
+        match arg.as_str() {
+            "--json" => json_out = true,
+            "--variant" => request.variant = Some(value()?),
+            "--set" => {
+                let (name, val) = parse_set(rest.next())?;
+                overrides.insert(name, val);
+            }
+            "--out" => request.out = Some(value()?),
+            "--view" => request.view = Some(value()?),
+            "--size" => {
+                let s = value()?;
+                let size = s.parse();
+                request.size =
+                    Some(size.map_err(|_| CliErr::usage(format!("invalid --size '{s}'")))?);
+            }
+            a if a.starts_with('-') => return Err(CliErr::usage(format!("unknown flag '{a}'"))),
+            a if request.input.is_empty() => request.input = a.to_string(),
+            a => return Err(CliErr::usage(format!("unexpected argument '{a}'"))),
+        }
+    }
+    if request.input.is_empty() {
+        return Err(CliErr::usage("missing <document.json>"));
+    }
+    request.overrides = Some(overrides);
+    // One rebuild per run, so there is nothing to keep a cache for.
+    let report = request.run(&[], &sculta_core::Scene::new())?;
+
+    if let Some(sketches) = report["sketches"].as_object() {
+        for (name, sketch) in sketches {
+            match sketch["degrees_of_freedom"].as_u64() {
+                None | Some(0) => {}
+                Some(n) => eprintln!(
+                    "warning: sketch '{name}' has {n} free degree(s) of freedom; its result depends on the start values"
+                ),
+            }
+        }
+    }
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into())
+        );
+        return Ok(ExitCode::Ok);
+    }
+    let count = |key: &str| report[key].as_array().map_or(0, Vec::len);
+    let parts: Vec<&str> = report["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p.as_str())
+        .collect();
+    println!(
+        "Rebuilt {} part(s): {} ({} reference(s) resolved)",
+        parts.len(),
+        parts.join(", "),
+        count("references")
+    );
+    if let Some(scalars) = report["sketch_scalars"].as_object() {
+        for (name, value) in scalars {
+            println!("  {name} = {value}");
+        }
+    }
+    let exported = &report["exported"];
+    if let (Some(out), Some(bytes)) = (exported["out"].as_str(), exported["bytes"].as_u64()) {
+        println!("Wrote {out} ({bytes} bytes)");
     }
     Ok(ExitCode::Ok)
 }

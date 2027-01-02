@@ -1,0 +1,29 @@
+{
+  "schema_version": "1",
+  "script": "plate.sculta",
+  "sketches": {
+    "sk": {
+      "entities": [
+        { "kind": "rect", "id": "plate", "cx": 0, "cy": 0, "w": "width", "h": "depth",
+          "fixed_center": true, "fixed_size": true },
+        { "kind": "point", "id": "left", "x": -1, "y": 0 },
+        { "kind": "point", "id": "right", "x": 1, "y": 0 }
+      ],
+      "constraints": [
+        { "kind": "distance_x", "name": "edge", "value": "edge",
+          "a": { "entity": "plate", "anchor": "left" }, "b": { "entity": "left" } },
+        { "kind": "symmetric_x", "name": "mirror", "a": { "entity": "left" }, "b": { "entity": "right" } },
+        { "kind": "horizontal", "name": "row", "a": { "entity": "left" }, "b": { "entity": "right" } },
+        { "kind": "fix_y", "name": "middle", "target": { "entity": "left" }, "value": 0 }
+      ]
+    }
+  },
+  "references": [
+    { "id": "top", "part": "plate", "expected_normal": [0, 0, 1],
+      "anchor": [0, 0, "thick"], "anchor_tol": 0.01, "dependent_features": ["rail"] }
+  ],
+  "variants": {
+    "wide": { "width": 80 },
+    "thin": { "width": 50, "thick": 3 }
+  }
+}
