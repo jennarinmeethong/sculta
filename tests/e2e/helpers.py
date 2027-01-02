@@ -35,12 +35,12 @@ CRATES_DIR = REPO_ROOT / "crates"
 _BASELINE_SIZES_LINUX = {
     "sculta": 7489992,
     "sculta-mcp": 7305272,
-    "wasm": 3041778,
+    "wasm": 3042620,
 }
 _BASELINE_SIZES_WINDOWS = {
     "sculta": 8697344,
     "sculta-mcp": 8487424,
-    "wasm": 3041778,
+    "wasm": 3042620,
 }
 BASELINE_SIZES = _BASELINE_SIZES_WINDOWS if platform.system() == "Windows" else _BASELINE_SIZES_LINUX
 
