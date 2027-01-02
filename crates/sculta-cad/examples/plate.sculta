@@ -1,0 +1,10 @@
+width = 60    # [30..200] mm: Plate width
+depth = 30    # [20..100] mm: Plate depth
+thick = 6     # [3..20] mm: Plate thickness
+edge = 8      # [5..15] mm: Hole distance from the plate edge
+bore = 4      # [2..8] mm: Hole diameter
+rib = 3       # [1..6] mm: Rib thickness
+
+plate = box(width, depth, thick, at=(0, 0, thick/2)) | bevel(vertical, 3, segs=4)
+plate = plate | cut(cyl(bore/2, thick*4), at=[(sk_left_x, sk_left_y, 0), (sk_right_x, sk_right_y, 0)])
+rail = box(rib, depth - 4, 10, at=(0, 0, thick + 5)) | bevel(vertical, rib/4, segs=3)

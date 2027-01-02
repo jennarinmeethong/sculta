@@ -12,7 +12,7 @@ Core analytic B-Rep STEP AP214 **export** remains built into `sculta-core` (`scu
 | `fits` | ISO 286-1/2 hole/shaft tolerance & clearance/transition/interference fit calculator (`1..500 mm`, `IT5..IT11`) plus built-in ISO metric fastener hardware table (`M2`..`M12` clearance holes, tap drills, SHCS counterbores, and hex nut pockets). |
 | `params` | Bidirectional parametric schema extraction for `.sculta` scripts (turns top-level scalar declarations + optional `# [min..max, step=s] unit: Label` comments into slider specs, bounded override evaluation, and variant drift diffs). |
 | `deps` | Dependency graph of a `.sculta` script without evaluating it: what a parameter affects, names read before they are assigned, and cycles (`a = b + 1`, `b = a + 1`). Library API only. |
-| `model` | Parametric model documents (JSON): a script with its sketches, face references and named variants, rebuilt as one unit. Library API only. |
+| `model` | Parametric model documents (JSON): a script with its sketches, face references and named variants, rebuilt as one unit. |
 | `spatial` | Point-at-the-part analytic surface probing (`Plane`, `Cylinder` bore/boss diameter & axis, `Cone`, `Sphere`, `Torus`) and persistent Named Spot anchor verification (`on_surface` / `drifted` / `detached`) across parametric rebuilds. |
 
 ---
@@ -46,13 +46,16 @@ sculta-cad hardware M4
 sculta-cad params flange.sculta --json
 sculta-cad params flange.sculta --set width=80 --set bore_r=10 --out flange_v2.step
 
+# Rebuild a parametric model document (see below) and export one of its variants
+sculta-cad model crates/sculta-cad/examples/plate.json --variant wide --set bore=5 --out plate.step
+
 # Probe the exact analytic surface (plane vs cylindrical bore diameter) at a 3D point
 sculta-cad probe bracket.sculta --point 7.9,0,0 --json
 ```
 
 ### Parametric model documents
 
-A JSON document keeps a script together with its sketches, the faces it relies on and its variants:
+A JSON document keeps a script together with its sketches, the faces it relies on and its variants. [`examples/plate.json`](examples/plate.json) is a complete one; the main parts are:
 
 ```json
 {
@@ -71,6 +74,13 @@ A JSON document keeps a script together with its sketches, the faces it relies o
 }
 ```
 
+Use it from the CLI, the `cad_model` MCP tool or Rust:
+
+```bash
+sculta-cad model plate.json --json                               # rebuild and check only
+sculta-cad model plate.json --variant wide --set bore=5 --out plate.step
+```
+
 ```rust
 let model = sculta_cad::Model::load(Path::new("plate.json"), &[])?;
 let build = model.regenerate(Some("wide"), &BTreeMap::new())?;
@@ -80,7 +90,12 @@ build.export(Path::new("plate.step"), "iso", 512)?;
 - The script reads sketch results as scalars named `<sketch>_<entity>_<field>`: `sk_hole_x`, `sk_hole_y`, `_r` for circles, `_w` and `_h` for rectangles.
 - Numbers may be expressions. Sketches can use parameters written as plain numbers in the script (`width = 60`); references can use every scalar of the finished scene.
 - A conflicting sketch, or a referenced face that is missing, split or ambiguous, is an error. Then there is no scene and no file is written.
-- A sketch with free degrees of freedom is allowed; check `degrees_of_freedom` in `build.sketches`.
+- A sketch with free degrees of freedom is allowed, but its result depends on the start values. The CLI prints a warning; elsewhere check `degrees_of_freedom`.
+- `--set` and `overrides` are applied on top of the variant, within the bounds the script declares.
+- The CLI exits 2 for wrong arguments, unknown parameters or variants and values out of bounds, and 1 when the rebuild fails.
+- `script` is relative to the document. With `--root`, the MCP server also checks the document, the script and every file the script loads.
+
+Rebuilds from one `Model`, and `cad_model` calls to one server, reuse unchanged operations. The gain depends on what an edit touches: in `cargo run --release -p sculta-cad --example model_bench`, a housing that takes 51 ms without the cache took 1 to 44 ms (Windows, median of 15 edits). A plate that takes under 1 ms got up to 0.2 ms slower for two of three parameters. The CLI starts a new process each time, so it reuses nothing between runs.
 
 ### Opt-In MCP Server (`sculta-cad --mcp`)
 
@@ -97,7 +112,7 @@ Add alongside `sculta-mcp` when doing mechanical CAD / STEP import / CNC DFM wor
 }
 ```
 
-Exposes 8 focused tools: `cad_inspect_step`, `cad_import_step`, `cad_cnc_check`, `cad_iso_fit`, `cad_params`, `cad_probe`, `cad_solve_sketch`, and `cad_resolve_workplane`.
+Exposes 9 focused tools: `cad_inspect_step`, `cad_import_step`, `cad_cnc_check`, `cad_iso_fit`, `cad_params`, `cad_probe`, `cad_solve_sketch`, `cad_resolve_workplane`, and `cad_model`.
 
 `cad_params` enforces only the bounds a script declares (`# [20..120]`). For other parameters `min`/`max` are slider suggestions, marked `min_declared: false` / `max_declared: false`. An override that a later line would discard (`w = 10`, then `w = 20`) is an error. When evaluation fails because values need each other, the error shows the cycle, such as `a -> b -> a`.
 
